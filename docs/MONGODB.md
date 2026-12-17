@@ -37,6 +37,7 @@ match.state is pending, ready, dismissed or skipped. mode is rules, atlas or nul
 
 ~~~javascript
 db.buildings.createIndex({inviteHash:1}, {unique:true})
+db.buildings.createIndex({"audienceInvite.hash":1}, {sparse:true})
 db.reports.createIndex({buildingId:1,requestKey:1}, {unique:true})
 db.reports.createIndex({buildingId:1,incidentId:1,createdAt:1})
 db.reports.createIndex({"match.state":1,incidentId:1,createdAt:1})
@@ -44,7 +45,9 @@ db.incidents.createIndex({buildingId:1,status:1,updatedAt:-1})
 db.operatorSessions.createIndex({expiresAt:1}, {expireAfterSeconds:0})
 ~~~
 
-Hash canonical trimmed text and unit together for retry comparison. On a duplicate key, look up the scoped record and compare the payload hash. Never expire linked reports independently. Reset the complete isolated demo dataset after rehearsal.
+Hash canonical trimmed unit and text with a null-byte delimiter for retry comparison. On a duplicate key, look up the scoped record and compare the payload hash. Never expire linked reports independently. Reset the complete isolated demo dataset after rehearsal.
+
+An enabled building may also hold `audienceInvite`, with a token hash and one-hour expiry. The rehearsal invitation remains separate. Audience submissions update the building's `audienceReportSequence` and insert the report in one transaction. The building update rechecks the active hash, expiry and unit, so a concurrent revocation and write are ordered. Audience receipts are retryable only under the issuing invitation. Audience reports keep a `source` marker so matching stays local even if the configuration later changes.
 
 ## Compute evidence
 
@@ -58,6 +61,8 @@ For an authorised building and a validated incident ID use this pipeline on repo
   {$project:{reports:1,firstSeen:1,unitCount:{$size:"$units"}}}
 ]
 ~~~
+
+The projector reads approved open and resolved incidents and aggregates their confirmed report counts in the same transaction. The response exposes only fixed categories, statuses and counts. Membership changes clear the approval and remove the summary from the next projector refresh. No separate presentation collection is needed.
 
 ## Atlas setup
 

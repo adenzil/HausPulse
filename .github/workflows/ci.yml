@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.12"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Start MongoDB replica set
+        run: |
+          uv sync --frozen
+          make db-up
+      - name: Install web dependencies
+        run: npm --prefix apps/web ci
+      - name: Lint backend and frontend
+        run: make lint
+      - name: Run API and persistence tests
+        run: make test
+      - name: Build frontend and verify OpenAPI types
+        run: |
+          make build
+          git diff --exit-code apps/web/src/api/schema.ts

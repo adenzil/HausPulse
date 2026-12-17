@@ -2,12 +2,14 @@ import asyncio
 import os
 from urllib.parse import urlsplit
 
+from app.config import load_env
 from app.storage.db import connect
 
 from scripts.seed import links
 
 
 async def reset():
+    load_env()
     name = os.environ["MONGODB_DB"]
     host = urlsplit(os.environ["MONGODB_URI"]).hostname
     if (

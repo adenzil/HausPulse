@@ -5,9 +5,10 @@ from uuid import uuid4
 import httpx
 from playwright.sync_api import sync_playwright
 
-from scripts.browser import origin, setup, start
+from scripts.browser import configure_test_env, launch_browser, origin, setup, start
 
 if __name__ == "__main__":
+    configure_test_env()
     tokens = asyncio.run(setup())
     proc = start()
     try:
@@ -15,7 +16,7 @@ if __name__ == "__main__":
             httpx.Client(base_url=origin, headers={"Origin": origin}) as client,
             sync_playwright() as pw,
         ):
-            desk = pw.chromium.launch(channel="chrome").new_page()
+            desk = launch_browser(pw).new_page()
             desk.goto(origin + "/manage")
             desk.get_by_label("Operator password").fill("browser-test")
             desk.get_by_text("Sign in", exact=True).click()

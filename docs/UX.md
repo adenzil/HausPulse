@@ -36,10 +36,10 @@ Generate counts as numerals in code. Use “Anzahl der Meldungen” and “Betro
 
 ### Optional reply previews
 
-- DE — Wir haben Ihre Meldung erhalten. Ein Termin steht noch nicht fest.
-- EN — We received your report. No appointment has been scheduled.
-- TR — Bildiriminizi aldık. Henüz bir randevu planlanmadı.
+After draft approval, open **Resident acknowledgement preview** and select Deutsch, English or Türkçe. Each language acknowledges receipt and says a visit is yet to be scheduled. The preview runs in the browser.
 
 ## 4. Projector /present
 
-Use an authenticated read-only layout with a 48 px headline, large counts, fixed category labels and a mode badge. Show a QR only when audience intake is enabled. Exclude raw text, operator-entered titles and unit numbers. If offline, show the last refresh and “Reconnecting”. Never silently substitute fixture data.
+Open **Projector** from the signed-in desk. The authenticated read-only tab shows large counts, fixed category labels and the matching configuration. It clears summaries when a refresh fails and shows the last successful refresh time while reconnecting.
+
+When audience mode is configured, open **Audience intake** in the desk to create, download, replace or revoke the building's intake QR. Share the downloaded code alongside the projector tab after the venue checks. The audience form asks for a fictional unit and an example issue in the selected language. The two-tab rehearsal still uses the desk and a separate intake tab.

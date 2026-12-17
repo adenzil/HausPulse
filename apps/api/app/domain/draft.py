@@ -1,19 +1,14 @@
+from typing import Any
 from zoneinfo import ZoneInfo
 
-symptoms = {
-    "hot_water": "Fehlendes Warmwasser",
-    "heating": "Heizung",
-    "lift": "Aufzug",
-    "leak": "Wasseraustritt",
-    "other": "Sonstige Störung",
-}
+from app.domain.report import SYMPTOMS, Category
 
 
-def render(name, category, evidence):
+def render(name: str, category: Category, evidence: dict[str, Any]) -> str:
     start = evidence["firstSeen"].astimezone(ZoneInfo("Europe/Berlin"))
     return (
         f"Prüfauftrag – {name}\n"
-        f"Gemeldete Störung: {symptoms[category]}\n"
+        f"Gemeldete Störung: {SYMPTOMS[category]}\n"
         f"Erste Meldung: {start:%d.%m.%Y um %H:%M} Uhr\n"
         f"Anzahl der Meldungen: {evidence['reports']}\n"
         f"Betroffene Wohnungen laut Meldungen: {evidence['unitCount']}\n\n"

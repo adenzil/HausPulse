@@ -1,3 +1,5 @@
+from collections.abc import Awaitable, Callable
+from typing import Any
 from uuid import uuid4
 
 from app.domain.draft import render
@@ -6,14 +8,18 @@ from app.storage.db import now
 from fastapi import HTTPException
 
 
-async def transaction(db, callback):
+async def transaction[T](db: Any, callback: Callable[[Any], Awaitable[T]]) -> T:
     async with db.client.start_session() as session:
         return await session.with_transaction(callback)
 
 
-async def counts(db, b, ids, session=None):
+async def counts(
+    db: Any, building_id: str, incident_ids: list[str], session: Any = None
+) -> dict[str, dict[str, Any]]:
+    if not incident_ids:
+        return {}
     pipeline = [
-        {"$match": {"buildingId": b, "incidentId": {"$in": ids}}},
+        {"$match": {"buildingId": building_id, "incidentId": {"$in": incident_ids}}},
         {
             "$group": {
                 "_id": "$incidentId",
@@ -30,52 +36,56 @@ async def counts(db, b, ids, session=None):
     }
 
 
-async def get(db, b, i, session=None):
-    incident = await db.incidents.find_one(dict(_id=i, buildingId=b), session=session)
+async def get(
+    db: Any, building_id: str, incident_id: str, session: Any = None
+) -> dict[str, Any]:
+    incident = await db.incidents.find_one(
+        dict(_id=incident_id, buildingId=building_id), session=session
+    )
     if not incident:
         raise HTTPException(404, "not_found")
     return incident
 
 
-def check(incident, version):
+def check(incident: dict[str, Any], version: int) -> None:
     if incident["version"] != version:
         raise HTTPException(409, "stale_version")
     if incident["status"] != "open":
         raise HTTPException(409, "invalid_transition")
 
 
-async def update(db, incident, changes, s):
+async def update(
+    db: Any, incident: dict[str, Any], changes: dict[str, Any], session: Any
+) -> None:
     query = {k: incident[k] for k in ("_id", "buildingId", "version", "status")}
-    result = await db.incidents.update_one(
-        query,
-        {
-            "$set": dict(updatedAt=now(), **changes),
-            "$inc": {"version": 1},
-            "$unset": {"embedding": "", "model": ""}
-            if "anchorReportId" in changes
-            else {},
-        },
-        session=s,
-    )
+    ops: dict[str, Any] = {
+        "$set": dict(updatedAt=now(), **changes),
+        "$inc": {"version": 1},
+    }
+    if "anchorReportId" in changes:
+        ops["$unset"] = {"embedding": "", "model": ""}
+    result = await db.incidents.update_one(query, ops, session=session)
     if not result.modified_count:
         raise HTTPException(409, "stale_version")
 
 
-async def route(db, b, r, cmd):
-    async def apply(s):
+async def route(
+    db: Any, building_id: str, report_id: str, cmd: Any
+) -> dict[str, Any]:
+    async def apply(session: Any) -> dict[str, Any]:
         action = cmd.action
-        link = None
-        incident = None
+        link: str | None = None
+        incident: dict[str, Any] | None = None
         if action in ("attach", "detach"):
-            incident = await get(db, b, cmd.incidentId, s)
+            incident = await get(db, building_id, cmd.incidentId, session)
             check(incident, cmd.incidentVersion)
             if action == "attach":
                 link = cmd.incidentId
         if action == "create":
             link = uuid4().hex
         query = dict(
-            _id=r,
-            buildingId=b,
+            _id=report_id,
+            buildingId=building_id,
             version=cmd.reportVersion,
             incidentId=cmd.incidentId if action == "detach" else None,
         )
@@ -86,77 +96,111 @@ async def route(db, b, r, cmd):
                 "$set": dict(incidentId=link, match=pending(state)),
                 "$inc": {"version": 1},
             },
-            session=s,
+            session=session,
         )
         if not result.modified_count:
-            if not await db.reports.find_one(dict(_id=r, buildingId=b), session=s):
+            if not await db.reports.find_one(
+                dict(_id=report_id, buildingId=building_id), session=session
+            ):
                 raise HTTPException(404, "not_found")
             raise HTTPException(409, "stale_version")
         if action == "create":
+            timestamp = now()
             await db.incidents.insert_one(
                 dict(
                     _id=link,
-                    buildingId=b,
+                    buildingId=building_id,
                     title=cmd.title,
                     category=cmd.category,
                     status="open",
                     version=1,
-                    createdAt=now(),
-                    updatedAt=now(),
-                    anchorReportId=r,
+                    createdAt=timestamp,
+                    updatedAt=timestamp,
+                    anchorReportId=report_id,
                     draft=None,
                     resolvedAt=None,
                 ),
-                session=s,
+                session=session,
             )
             await db.reports.update_many(
                 {
-                    "buildingId": b,
+                    "buildingId": building_id,
                     "incidentId": None,
-                    "match.category": cmd.category,
                     "match.state": "ready",
+                    "$or": [
+                        {"match.category": cmd.category},
+                        {
+                            "match.fallbackReason": {
+                                "$in": [
+                                    "no_anchor",
+                                    "anchor_pending",
+                                    "no_indexed_match",
+                                ]
+                            }
+                        },
+                    ],
                 },
                 {"$set": {"match": pending()}},
-                session=s,
+                session=session,
             )
         if incident:
-            changes = {"draft": None}
-            if action == "detach" and incident["anchorReportId"] == r:
+            changes: dict[str, Any] = {"draft": None}
+            if action == "detach" and incident["anchorReportId"] == report_id:
                 first = await db.reports.find_one(
-                    dict(buildingId=b, incidentId=cmd.incidentId),
+                    dict(buildingId=building_id, incidentId=cmd.incidentId),
                     sort=[("createdAt", 1), ("_id", 1)],
-                    session=s,
+                    session=session,
                 )
                 changes["anchorReportId"] = first["_id"] if first else None
                 if not first:
                     changes["status"] = "archived"
-            await update(db, incident, changes, s)
-        return dict(reportId=r, incidentId=link, reportVersion=cmd.reportVersion + 1)
+            await update(db, incident, changes, session)
+        return dict(
+            reportId=report_id, incidentId=link, reportVersion=cmd.reportVersion + 1
+        )
 
     return await transaction(db, apply)
 
 
-async def save_anchor(db, b, i, source, version, vector, model):
+async def save_anchor(
+    db: Any,
+    building_id: str,
+    incident_id: str,
+    source: str,
+    version: int,
+    vector: list[float],
+    model: str,
+) -> int:
     result = await db.incidents.update_one(
         dict(
-            _id=i, buildingId=b, status="open", anchorReportId=source, version=version
+            _id=incident_id,
+            buildingId=building_id,
+            status="open",
+            anchorReportId=source,
+            version=version,
         ),
         {"$set": dict(embedding=vector, model=model)},
     )
     return result.modified_count
 
 
-async def transition(db, b, i, version, action):
-    async def apply(s):
-        incident = await get(db, b, i, s)
+async def transition(
+    db: Any, building_id: str, incident_id: str, version: int, action: str
+) -> dict[str, Any]:
+    async def apply(session: Any) -> dict[str, Any]:
+        incident = await get(db, building_id, incident_id, session)
         check(incident, version)
-        evidence = (await counts(db, b, [i], s)).get(i)
+        evidence = (await counts(db, building_id, [incident_id], session)).get(
+            incident_id
+        )
         if not evidence:
             raise HTTPException(409, "invalid_transition")
         draft = incident["draft"]
         if action == "draft":
-            building = await db.buildings.find_one({"_id": b}, session=s)
-            changes = dict(
+            building = await db.buildings.find_one(
+                {"_id": building_id}, session=session
+            )
+            changes: dict[str, Any] = dict(
                 draft=dict(
                     text=render(building["name"], incident["category"], evidence),
                     createdAt=now(),
@@ -172,7 +216,7 @@ async def transition(db, b, i, version, action):
             changes = dict(status="resolved", resolvedAt=now())
         else:
             raise HTTPException(409, "invalid_transition")
-        await update(db, incident, changes, s)
-        return (await get(db, b, i, s)) | evidence
+        await update(db, incident, changes, session)
+        return (await get(db, building_id, incident_id, session)) | evidence
 
     return await transaction(db, apply)

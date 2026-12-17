@@ -1,7 +1,11 @@
-"""Run against the production preview with the repository's Playwright setup."""
+"""Run against the local preview or a deployed landing site."""
+from argparse import ArgumentParser
+
 from playwright.sync_api import sync_playwright
 
-URL = "http://localhost:4217/"
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("url", nargs="?", default="http://localhost:4217/")
+URL = parser.parse_args().url.rstrip("/") + "/"
 
 
 def check(page, width):
@@ -13,12 +17,21 @@ def check(page, width):
     film = page.locator("video")
     assert not film.is_visible()
     assert film.evaluate("v => v.paused && v.readyState === 0")
-    watch = page.get_by_text("Watch 30s video")
+    watch = page.get_by_role("link", name="Watch the film")
     for escape in (True, False):
         watch.click()
         page.wait_for_function("document.querySelector('video').currentTime > 0")
         assert film.is_visible()
-        assert film.evaluate("v => v.duration === 30 && v.clientWidth <= innerWidth")
+        assert film.evaluate(
+            "v => v.duration === 74 && v.videoWidth === 1920 && v.clientWidth <= innerWidth"
+        )
+        page.wait_for_function(
+            """() => {
+                const captions = document.querySelector('video').textTracks[0]
+                return captions?.mode === 'showing' && captions.cues?.length === 21
+                    && Array.from(captions.cues).some(cue => cue.text.includes('Atlas Vector Search'))
+            }"""
+        )
         if escape:
             page.keyboard.press("Escape")
         else:
@@ -93,6 +106,12 @@ with sync_playwright() as pw:
     static = browser.new_page(java_script_enabled=False)
     static.goto(URL)
     assert static.locator("h1").is_visible()
+    assert static.get_by_role("link", name="Watch the film").get_attribute("href") == "/hauspulse.mp4"
+    media = static.request.get(URL + "hauspulse.mp4", headers={"Range": "bytes=0-31"})
+    assert media.status == 206 and media.headers["content-type"].startswith("video/mp4")
+    assert len(media.body()) == 32 and media.headers["content-range"].startswith("bytes 0-31/")
+    unsatisfiable = static.request.get(URL + "hauspulse.mp4", headers={"Range": "bytes=999999999-"})
+    assert unsatisfiable.status == 416 and unsatisfiable.headers["content-range"].startswith("bytes */")
     static.goto(URL + "how-it-works/")
     assert static.locator("li").count() == 8
     print("Static HTML passed")

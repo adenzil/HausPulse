@@ -40,6 +40,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/buildings/{buildingId}/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status */
+        get: operations["status_api_v1_buildings__buildingId__audience_get"];
+        put?: never;
+        /** Issue */
+        post: operations["issue_api_v1_buildings__buildingId__audience_post"];
+        /** Revoke */
+        delete: operations["revoke_api_v1_buildings__buildingId__audience_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports": {
         parameters: {
             query?: never;
@@ -66,6 +85,23 @@ export interface paths {
         };
         /** Reports */
         get: operations["reports_api_v1_buildings__buildingId__reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/buildings/{buildingId}/projector": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Projector */
+        get: operations["projector_api_v1_buildings__buildingId__projector_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -163,6 +199,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AudienceInvite */
+        AudienceInvite: {
+            /**
+             * Expiresat
+             * Format: date-time
+             */
+            expiresAt: string;
+            /** Url */
+            url: string;
+            /** Qrimage */
+            qrImage: string;
+        };
+        /** AudienceStatus */
+        AudienceStatus: {
+            /** Expiresat */
+            expiresAt: string | null;
+        };
         /** Building */
         Building: {
             /** Name */
@@ -171,6 +224,17 @@ export interface components {
             unitCodes: string[];
             /** Hosted */
             hosted: boolean;
+            /** Choices */
+            choices?: {
+                [key: string]: string[];
+            } | null;
+        };
+        /** BuildingSummary */
+        BuildingSummary: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** Candidate */
         Candidate: {
@@ -357,6 +421,32 @@ export interface components {
             /** Fallbackreason */
             fallbackReason?: string | null;
         };
+        /** ProjectorResponse */
+        ProjectorResponse: {
+            /** Buildingname */
+            buildingName: string;
+            /** Matching */
+            matching: string;
+            /** Items */
+            items: components["schemas"]["ProjectorSummary"][];
+        };
+        /** ProjectorSummary */
+        ProjectorSummary: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "hot_water" | "heating" | "lift" | "leak" | "other";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "resolved";
+            /** Reports */
+            reports: number;
+            /** Unitcount */
+            unitCount: number;
+        };
         /** Receipt */
         Receipt: {
             /** Receipt */
@@ -413,10 +503,14 @@ export interface components {
         Session: {
             /** Buildingids */
             buildingIds: string[];
+            /** Buildings */
+            buildings: components["schemas"]["BuildingSummary"][];
             /** Csrftoken */
             csrfToken: string;
             /** Matching */
             matching: string;
+            /** Audienceenabled */
+            audienceEnabled: boolean;
         };
         /** Submission */
         Submission: {
@@ -553,6 +647,97 @@ export interface operations {
             };
         };
     };
+    status_api_v1_buildings__buildingId__audience_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buildingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudienceStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_api_v1_buildings__buildingId__audience_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buildingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudienceInvite"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_api_v1_buildings__buildingId__audience_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buildingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     submit_api_v1_reports_post: {
         parameters: {
             query?: never;
@@ -568,6 +753,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
             /** @description Successful Response */
             201: {
                 headers: {
@@ -623,6 +817,37 @@ export interface operations {
             };
         };
     };
+    projector_api_v1_buildings__buildingId__projector_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buildingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     route_api_v1_buildings__buildingId__reports__rid__route_post: {
         parameters: {
             query?: never;
@@ -641,6 +866,15 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Created */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

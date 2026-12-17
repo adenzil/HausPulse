@@ -2,23 +2,21 @@ import os
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
+from typing import Any
 
-from dotenv import load_dotenv
 from pymongo import AsyncMongoClient
 
-load_dotenv(".env")
 
-
-def now():
+def now() -> datetime:
     dt = datetime.now(UTC)
     return dt.replace(microsecond=dt.microsecond // 1000 * 1000)
 
 
-def digest(value):
+def digest(value: str) -> str:
     return sha256(value.encode()).hexdigest()
 
 
-def connect():
+def connect() -> Any:
     return AsyncMongoClient(
         os.environ["MONGODB_URI"],
         tz_aware=True,
@@ -27,8 +25,9 @@ def connect():
     )[os.environ["MONGODB_DB"]]
 
 
-async def seed(db, tokens):
+async def seed(db: Any, tokens: dict[str, str]) -> dict[str, str]:
     await db.buildings.create_index("inviteHash", unique=True)
+    await db.buildings.create_index("audienceInvite.hash", sparse=True)
     await db.reports.create_index(["buildingId", "requestKey"], unique=True)
     await db.reports.create_index(["buildingId", "incidentId", "createdAt"])
     await db.reports.create_index(["match.state", "incidentId", "createdAt"])
@@ -36,7 +35,7 @@ async def seed(db, tokens):
         [("buildingId", 1), ("status", 1), ("updatedAt", -1)]
     )
     await db.operatorSessions.create_index("expiresAt", expireAfterSeconds=0)
-    for key, name in zip("AB", ["Lindenhof", "Hofgarten"]):
+    for key, name in zip("AB", ["Lindenhof", "Hofgarten"], strict=True):
         old = await db.buildings.find_one({"_id": key})
         if (
             old

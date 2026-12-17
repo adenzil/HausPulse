@@ -1,44 +1,67 @@
+import { Component, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { useEffect, useState } from "react";
-import { ArrowRight, LockKeyhole, LogOut, Building2 } from "lucide-react";
+import { ArrowRight, Building2, LockKeyhole, LogOut } from "lucide-react";
 import { api, type Schema } from "./api";
-import { Intake } from "./features/Intake";
+import { Brand } from "./Brand";
+import { AudienceInvite } from "./features/AudienceInvite";
 import { Desk } from "./features/Desk";
+import { Intake } from "./features/Intake";
+import { Projector } from "./features/Projector";
 import "./style.css";
 
-export function Brand() {
-  return (
-    <strong className="brand">
-      <svg
-        width="37"
-        height="37"
-        viewBox="0 0 40 40"
-        fill="none"
-        stroke="white"
-        strokeWidth="2.3"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      >
-        <rect width="40" height="40" rx="12" stroke="none" fill="#08786f" />
-        <path d="M8 20v-3L20 7l12 10v3M11 26v5h18v-5M6 23h9l3-7 4 11 3-6 2 2h7" />
-      </svg>
-      Haus<span>Pulse</span>
-    </strong>
-  );
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <main className="center">
+          <section className="intake">
+            <Brand />
+            <p role="alert">
+              Something went wrong. Reload the page to continue.
+            </p>
+            <button onClick={() => location.reload()}>Reload</button>
+          </section>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
 }
+
 function Manager() {
-  const [session, set] = useState<Schema["Session"] | null>(),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false),
-    [building, choose] = useState("A");
+  const [session, setSession] = useState<Schema["Session"] | null>();
+  const [error, setError] = useState("");
+  const [signOutError, setSignOutError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [building, setBuilding] = useState("");
+
   useEffect(() => {
     api<Schema["Session"]>("session")
-      .then(set)
-      .catch(() => set(null));
+      .then((loaded) => {
+        setSession(loaded);
+        setBuilding((current) =>
+          loaded.buildingIds.includes(current)
+            ? current
+            : (loaded.buildingIds[0] ?? ""),
+        );
+      })
+      .catch(() => setSession(null));
   }, []);
-  if (session === undefined)
+
+  if (session === undefined) {
     return <main role="status">Loading workspace…</main>;
-  if (!session)
+  }
+
+  if (!session) {
     return (
       <main className="center">
         <section className="login">
@@ -58,17 +81,18 @@ function Manager() {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              wait(true);
+              setBusy(true);
+              setError("");
               try {
-                set(
-                  await api("session", {
-                    password: new FormData(e.currentTarget).get("password"),
-                  }),
-                );
+                const loaded = await api<Schema["Session"]>("session", {
+                  password: new FormData(e.currentTarget).get("password"),
+                });
+                setSession(loaded);
+                setBuilding(loaded.buildingIds[0] ?? "");
               } catch {
-                fail("Sign-in failed. Check your password and connection.");
+                setError("Sign-in failed. Check your password and connection.");
               } finally {
-                wait(false);
+                setBusy(false);
               }
             }}
           >
@@ -96,6 +120,12 @@ function Manager() {
         </section>
       </main>
     );
+  }
+
+  const activeBuilding = session.buildingIds.includes(building)
+    ? building
+    : (session.buildingIds[0] ?? "A");
+
   return (
     <>
       <header>
@@ -104,21 +134,30 @@ function Manager() {
           <Building2 size={18} />
           <select
             aria-label="Building"
-            value={building}
-            onChange={(e) => choose(e.target.value)}
+            value={activeBuilding}
+            onChange={(e) => setBuilding(e.target.value)}
           >
-            {session.buildingIds.map((id) => (
-              <option key={id} value={id}>
-                {id === "A" ? "Lindenhof" : "Hofgarten"}
+            {session.buildings.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
               </option>
             ))}
           </select>
         </label>
         <span className="badge">{session.matching}</span>
+        <a
+          className="nav-link"
+          href={`/present?building=${encodeURIComponent(activeBuilding)}`}
+          target="_blank"
+          rel="noopener"
+        >
+          Projector
+        </a>
         <button
           className="plain"
           aria-label="Sign out"
           onClick={async () => {
+            setSignOutError("");
             try {
               await api(
                 "session",
@@ -126,25 +165,50 @@ function Manager() {
                 { "X-CSRF-Token": session.csrfToken },
                 "DELETE",
               );
-              set(null);
-              fail("");
+              setSession(null);
+              setError("");
             } catch {
-              alert("Could not sign out. Retry.");
+              setSignOutError(
+                "Could not sign out. Check your connection and retry.",
+              );
             }
           }}
         >
           <LogOut size={18} />
         </button>
       </header>
+      {signOutError && (
+        <div role="alert" className="header-alert">
+          {signOutError}
+        </div>
+      )}
+      {session.audienceEnabled && (
+        <AudienceInvite
+          key={activeBuilding}
+          building={activeBuilding}
+          csrf={session.csrfToken}
+        />
+      )}
       <Desk
-        key={building}
-        id={building}
+        key={activeBuilding}
+        id={activeBuilding}
         csrf={session.csrfToken}
-        expire={() => set(null)}
+        expire={() => setSession(null)}
       />
     </>
   );
 }
+
+const routePath = location.pathname.replace(/\/+$/, "");
+
 createRoot(document.getElementById("root")!).render(
-  location.pathname === "/report" ? <Intake /> : <Manager />,
+  <ErrorBoundary>
+    {routePath === "/report" ? (
+      <Intake />
+    ) : routePath === "/present" ? (
+      <Projector />
+    ) : (
+      <Manager />
+    )}
+  </ErrorBoundary>,
 );

@@ -8,18 +8,16 @@ db = MongoClient(
 ).admin
 for _ in range(60):
     try:
-        if (
-            db.command("hello")["isWritablePrimary"]
-            and db.command("hello").get("setName") == "rs0"
-        ):
+        info = db.command("hello")
+        if info.get("isWritablePrimary") and info.get("setName") == "rs0":
             break
-        if not db.command("hello").get("setName"):
+        if not info.get("setName"):
             db.command(
                 "replSetInitiate",
                 {"_id": "rs0", "members": [{"_id": 0, "host": "localhost:27017"}]},
             )
-    except OperationFailure as e:
-        if e.code != 23:
+    except OperationFailure as exc:
+        if exc.code != 23:
             raise
     except AutoReconnect:
         pass

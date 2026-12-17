@@ -1,6 +1,6 @@
 import asyncio
 
-from app.matching.rules import classify, drain
+from app.matching.rules import classify, drain, loop, symptom
 from app.storage.incidents import save_anchor
 from test_reports import submit
 
@@ -14,6 +14,44 @@ def test_rules():
         assert classify(row["text"]) == (
             "other" if row["expected"] == "review" else row["expected"]
         )
+    # Positive: negated/prefixed recovery words and uppercase Turkish still match.
+    assert symptom("The lift is broken and still unrepaired.") == "lift"
+    assert symptom("Not fixed yet, still no hot water.") == "hot_water"
+    assert symptom("Immer noch nicht repariert, Aufzug fährt nicht.") == "lift"
+    assert symptom("SICAK SU YOK") == "hot_water"
+    # Negative: explicit recovery words still abstain.
+    assert symptom("The lift was repaired yesterday.") is None
+    assert symptom("Everything is fixed now.") is None
+
+
+async def test_worker_survives_unexpected_error(manager):
+    calls = 0
+    recovered = asyncio.Event()
+
+    class FlakyProvider:
+        async def maintain(self, db):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("boom")
+            recovered.set()
+
+        async def retrieve(self, db, report):
+            return dict(
+                state="ready", mode="rules", category="hot_water", candidates=[]
+            )
+
+    task = asyncio.create_task(loop(manager.db, FlakyProvider()))
+    try:
+        await asyncio.wait_for(recovered.wait(), timeout=5)
+        assert calls >= 2
+        assert not task.done()
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 async def report(c, n):

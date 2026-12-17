@@ -16,8 +16,8 @@ from pymongo.operations import SearchIndexModel
 from scripts.seed import fixtures
 
 
-async def smoke(db):
-    if db.name != "hauspulse_test":
+async def ensure_local_index(db):
+    if db.name not in {"hauspulse_test", "hauspulse_eval"}:
         raise ValueError("Test database required")
     name = "incident_v1"
     if "incidents" not in await db.list_collection_names():
@@ -38,6 +38,13 @@ async def smoke(db):
         await asyncio.sleep(1)
     else:
         raise RuntimeError("Index did not become queryable")
+    return name
+
+
+async def smoke(db):
+    if db.name != "hauspulse_test":
+        raise ValueError("Test database required")
+    name = await ensure_local_index(db)
     a, b = uuid4().hex, uuid4().hex
     source = uuid4().hex
     rows = fixtures()

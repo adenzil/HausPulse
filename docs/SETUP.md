@@ -19,6 +19,9 @@ VOYAGE_MODEL=voyage-4-lite
 VECTOR_INDEX=incident_v1
 OPERATOR_PASSWORD=
 PUBLIC_INTAKE=false
+AUDIENCE_ORIGIN=
+AUDIENCE_SOURCE_LIMIT=10
+AUDIENCE_INVITE_LIMIT=60
 APP_ORIGIN=http://localhost:5173
 ~~~
 
@@ -45,6 +48,26 @@ uv run --frozen python scripts/dev.py
 
 Use `uv run --frozen pytest -q` for tests. The Makefile lists the OpenAPI generation, TypeScript build and remaining checks. For single-origin rehearsal after `make build`, stop dev and run `APP_ORIGIN=http://127.0.0.1:8000 PYTHONPATH=apps/api:. uv run --frozen uvicorn app.main:app --no-access-log`. Use that same origin for links and replay in the second terminal.
 
+## Audience QR
+
+Run `make audience-browser` for the Chrome rehearsal using loopback HTTPS and a temporary certificate. It drives the operator and audience pages against the local test database. Chrome and OpenSSL are required.
+
+For phones at the venue, use a hostname reachable from the audience network and a TLS certificate that their browsers already trust. Keep the desk and FastAPI on loopback. Build the production assets with `make build` and stop the development services with `PYTHONPATH=apps/api:. uv run --frozen python scripts/dev.py --stop`. Leave MongoDB running.
+
+```sh
+export AUDIENCE_ORIGIN=https://intake.example.org
+export PUBLIC_INTAKE=true MATCH_MODE=rules ALLOW_HOSTED_EMBEDDINGS=false
+export APP_ORIGIN=http://localhost:8000 PYTHONPATH=apps/api:.
+uv run --frozen uvicorn app.main:app --host 127.0.0.1 --port 8000 \
+  --proxy-headers --forwarded-allow-ips 127.0.0.1 --no-access-log
+```
+
+In a second terminal, set the same `AUDIENCE_ORIGIN` to the real venue hostname. Set `AUDIENCE_CERT` and `AUDIENCE_KEY` to the paths of its existing certificate and key. Run `caddy validate --config infra/Caddyfile.audience --adapter caddyfile` and then `caddy run --config infra/Caddyfile.audience --adapter caddyfile` on the same host as FastAPI. The reference configuration forwards only intake, its assets and its two POST endpoints. It preserves the public Host and forwards the client address and HTTPS scheme to the loopback upstream. Use the actual client-facing proxy for this configuration and leave upstream access on loopback. [Caddy reverse proxy headers](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#headers)
+
+Open the desk at `http://localhost:8000/manage`, select a building, and create a QR code under **Audience intake**. Scan it from a phone on the venue network before showing it to the room. Submit a preset and check its receipt and the matching building's review queue. From the phone's intake host, confirm `/manage`, `/present` and `/api/v1/session` return 404. Verify that **Close audience intake** invalidates the displayed code, then generate a fresh code for the session. If venue Wi-Fi shares a single NAT address across many phones, set `AUDIENCE_SOURCE_LIMIT` (default `10`, counting both context and submissions in a sliding 60-second window) before starting the server.
+
+Keep the original two-tab rehearsal available with `PUBLIC_INTAKE=false`. Return to that mode after the session and follow the [demo cleanup](PRIVACY.md#data-handling).
+
 ## Local vector verification
 
 Keep the normal replica set running on 27017. Run the following separately from other tests. The pinned [MongoDB Atlas Local image](https://www.mongodb.com/docs/search/self-managed/current/) runs on loopback port 27019. Use a disposable instance. The browser test clears HausPulse collections in its local hauspulse_test database. The test scripts use synthetic vectors and never need a Voyage key.
@@ -54,11 +77,12 @@ docker run --rm -d --name hauspulse-vector-test -p 127.0.0.1:27019:27017 mongodb
 # Wait for Docker to report healthy
 docker ps --filter name=hauspulse-vector-test
 make vector-browser
+make evaluate-atlas-local
 docker stop hauspulse-vector-test
 make evaluate
 ```
 
-Use `make vector-smoke` for the index and scope test alone. The local vector server is a test harness. Never present its embeddings as model results.
+Use `make vector-smoke` for the index and scope test alone. Both local vector commands use synthetic embeddings. The evaluation runner uses fixture-derived vectors and writes `.local/atlas-local-evaluation.json` against the dedicated local database `hauspulse_eval`. The report records that the vectors come from fixtures.
 
 ## Hosted matching opt-in
 
@@ -68,7 +92,9 @@ For a separately authorised hosted run, use a dedicated synthetic database. Seed
 
 The server requires all of `MATCH_MODE=atlas`, `ALLOW_HOSTED_EMBEDDINGS=true`, `PUBLIC_INTAKE=false`, `VOYAGE_MODEL=voyage-4-lite` and a private `VOYAGE_API_KEY`. Restart after changing settings. This can process existing open incident anchors and pending reports. Use only synthetic text approved for external processing. Leave both threshold variables empty pending calibration. The intake notice discloses Voyage processing when configured. Public input is outside this mode.
 
-Verify the **Atlas** label on a retrieved report. The header only shows configuration. Indexing can lag behind a new incident. **Rules fallback** identifies results from local phrases. Missing or rejected anchors remain eligible for manual selection. Restart after correcting a failed anchor provider call. Completed fallback reports stay available for manual review.
+Verify the **Atlas** label on a retrieved report. The header only shows configuration. Indexing can lag behind a new incident. **Rules fallback** identifies results from local phrases. Missing or rejected anchors remain eligible for manual selection without blocking retrieval against other indexed incidents in the same building. Transient anchor provider failures retry automatically after 60 seconds. Completed fallback reports stay available for manual review.
+
+For the evaluation, set `MONGODB_DB=hauspulse_eval` and point `MONGODB_URI` at a dedicated instance with a queryable `incident_v1` search index on that database's `incidents` collection. Either Atlas Local or a pre-existing remote Atlas instance can run the index. The evaluator writes only isolated synthetic anchors, waits for indexing, and removes those anchors after the run. With authorized Voyage settings, run `make evaluate-atlas`. Inspect `.local/atlas-evaluation.json` before using its thresholds in the app.
 
 Keep the local database seeded independently. To recover from a network outage, stop the app, restore local URI and rules mode, restart and announce the separate rehearsal dataset. Changing matching mode alone does not restore access to a remote database.
 

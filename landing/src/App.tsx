@@ -106,7 +106,7 @@ function Film() {
         }}
       >
         <Play fill="currentColor" />
-        Watch 30s video
+        Watch the film
       </a>
       <dialog
         className="film"
@@ -137,18 +137,30 @@ function Film() {
           preload="none"
           aria-label="Lindenhof maintenance demo"
           aria-describedby="film-summary"
-        />
+        >
+          <track
+            kind="captions"
+            src="/hauspulse.en.vtt"
+            srcLang="en"
+            label="English"
+            default
+          />
+        </video>
         <details>
           <summary>
             Video description <Plus />
           </summary>
           <p id="film-summary">
-            Five Lindenhof residents submit reports in English, German and
-            Turkish. The manager reviews the messages in HausPulse and groups
-            four reports from four homes about missing hot water. The lift gets
-            a separate incident. The manager approves a German work order
-            locally. Nothing is sent. After the repair, the manager marks hot
-            water resolved. The lift remains open.
+            In a dramatization at Lindenhof, four residents report missing hot
+            water in English, German and Turkish. A fifth reports a lift fault.
+            MongoDB saves the reports. Voyage AI embeddings and Atlas Vector
+            Search suggest the same hot-water incident for reports written in
+            different languages. The film captures this with the local
+            voyage-4-nano model and Atlas Local. The coordinator checks the
+            original messages, confirms the links from four apartments and
+            opens a separate lift incident. She approves a German work order
+            locally. Nothing is sent. After a fictional repair, she marks the
+            hot water incident resolved. The lift remains open.
           </p>
         </details>
       </dialog>

@@ -10,6 +10,8 @@ Normalise Unicode, case and whitespace on a separate copy. Preserve the original
 
 Skip matching for explicit recovery messages, conflicting symptoms or instructions unrelated to maintenance. If exactly one symptom matches, list up to three same-category open incidents in the building ordered by latest edit. Label same_symptom with null score. No candidate means offer creation. Never read fixture IDs at runtime.
 
+Audience submissions use rules even after changing modes. The stored source marker also blocks using an audience report as an embedding anchor.
+
 ## Atlas path
 
 1. Apply the same exclusions. Remove likely phone and email strings before sending fictional text to Voyage. Skip provider calls for suspected personal data. Send only symptom text. Never send unit, building or operator data.
@@ -24,10 +26,12 @@ Seed open incidents in A from F01, F05, F08 and F10 only. Freeze membership. Que
 
 Freeze settings and repeat once on F21–F30. Publish raw counts of correct, incorrect and abstained results for rules and Atlas separately. Precision is correct divided by all preferred matches. Coverage is preferred matches divided by queries. Positive recall is correct preferred matches divided by eligible positive cases. Report undefined ratios as N/A. Zero suggestions cannot pass a useful retrieval demo. Require at least one correct cross-language result. Expand with unseen paraphrases before drawing conclusions.
 
+Use `make evaluate` for the rules baseline and `make evaluate-atlas-local` for a dry run with fixture-derived embeddings. After explicit authorization, use `make evaluate-atlas` with the dedicated database in [Setup](SETUP.md#hosted-matching-opt-in). The runner selects thresholds from development scores before querying held-out cases. Atlas fallbacks count as abstentions in the Atlas metrics. The ignored result file records the embedding source, candidate ranks, scores, fallback reasons, thresholds and eligible held-out cross-language matches. The command exits unsuccessfully if the held-out run has an incorrect preferred result or lacks a correct cross-language result.
+
 Reference — [Voyage text embeddings](https://docs.voyageai.com/docs/embeddings).
 
 ## Implemented safeguards
 
 The [Voyage REST adapter](../apps/api/app/matching/voyage.py) sends just the symptom text and model parameters. It skips likely contact details and other detected identifiers entirely. Screening is heuristic and cannot guarantee anonymity. Never enable it for real resident data. The cache holds up to 256 entries keyed by model, purpose and text digest. Invalid responses and transient failures after one retry fall back to rules.
 
-The worker processes one missing anchor per pass. It skips failed anchor inputs for the rest of the process to avoid repeated external calls. Missing compatible evidence or empty index results produce a labelled fallback. An empty search gets one delayed database retry using the same vector. Set both VECTOR_MIN_SCORE and VECTOR_MIN_MARGIN to calibrated values in (0, 1] to highlight a preferred candidate. With blank settings, the operator chooses which semantic evidence to inspect. See [evaluation](EVALUATION.md).
+The worker embeds at most one missing anchor remotely per pass while skipping local exclusions (`privacy`, `excluded`) without starving other anchors. Transient provider failures expire after 60 seconds and retry automatically. One unindexed or excluded incident does not block vector search against other indexed anchors in the same building. When a new incident is created or an anchor is newly embedded, unassigned reports waiting on `no_anchor`, `anchor_pending`, or `no_indexed_match` are requeued so unseen paraphrases can be matched. An empty search gets one delayed database retry using the same vector. Set both VECTOR_MIN_SCORE and VECTOR_MIN_MARGIN to calibrated values in (0, 1] to highlight a preferred candidate. With blank settings, the operator chooses which semantic evidence to inspect. See [evaluation](EVALUATION.md).

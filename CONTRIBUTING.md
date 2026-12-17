@@ -12,8 +12,9 @@ Keep held-out evaluation cases separate from training examples. Never include a 
 
 ## Maintainer release checklist
 
-- [ ] Confirm project name and application license. Proposed default is Apache-2.0. Add the complete [official license](https://www.apache.org/licenses/LICENSE-2.0.txt) at LICENSE and review third-party notices.
+- [x] Add the [Apache-2.0 application license](LICENSE).
+- [ ] Review third-party notices for the release bundle.
 - [ ] Replace planning claims in README with verified features, install commands, synthetic screenshots and known limitations.
-- [ ] Test a fresh clone without hosted keys. Document optional services and possible charges.
+- [x] Test a fresh clone without hosted keys. See [local setup and optional services](docs/SETUP.md).
 - [ ] Run tests, lint, production build and a secret scan. Review history before publishing.
 - [ ] Configure private security reporting, issue templates and CI. Tag the first working release v0.1.0 after approval.

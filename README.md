@@ -23,7 +23,7 @@ Open [the maintenance desk](http://localhost:5173/manage). Sign in with the gene
 
 1. Run `make demo` in a second terminal. Press Enter for F01. In Lindenhof, select the report and create a separate **No hot water** incident. Wait for the symptom check or choose the category manually.
 2. Submit F02–F04 one at a time. Compare each original to the suggestion and attach it. Create a separate lift incident for F05. The two incident cards should show four reports from four units and one report from one unit.
-3. Generate and approve the German water draft. F06 repeats a unit. Attaching it clears approval and leaves four distinct units. Use **Return to review** to undo. F07 goes to Hofgarten.
+3. Generate and approve the German water draft. Open **Projector** from the desk to show approved summaries, or open **Resident acknowledgement preview** to switch between German, English and Turkish. F06 repeats a unit. Attaching it clears approval and leaves four distinct units. Use **Return to review** to undo. F07 goes to Hofgarten.
 4. Type `q` at a replay prompt to pause. Repeating earlier steps returns their original receipts. To intentionally erase demo data stop the app with Ctrl+C, leave MongoDB up, run `make reset-demo`, type the database name, then run `make seed` and `make dev`. Use `make stop` to shut down without deleting data.
 
 ## Verify
@@ -33,14 +33,19 @@ make test
 make lint
 make build
 make browser
+make audience-browser
 make latency
 ```
 
-The last two commands require installed Google Chrome. Tests use a dedicated local `hauspulse_test` database and clear its HausPulse collections. Run test commands sequentially. See [setup](docs/SETUP.md), [verification results](TASKS.md), [product requirements](PRD.md) and the [demo script](docs/DEMO.md).
+The browser and latency commands require Google Chrome. The audience rehearsal also requires OpenSSL. Tests use a dedicated local `hauspulse_test` database and clear its HausPulse collections. Run test commands sequentially. See [setup](docs/SETUP.md), [verification results](TASKS.md), [product requirements](PRD.md) and the [demo script](docs/DEMO.md).
+
+## Audience QR
+
+With audience HTTPS configured, select a building and choose **Audience intake → Create QR code**. Visitors scan the code, select a fictional unit and preset issue, and get a receipt. Their reports appear in the building's review queue. Codes expire in one hour, and **Close audience intake** revokes a code immediately. [Audience setup and venue checks](docs/SETUP.md#audience-qr)
 
 ## Optional vector search
 
-Local rules remain the default. See [the Atlas Local rehearsal](docs/SETUP.md#local-vector-verification) for a loopback-only test without hosted credentials and [the evaluation report](docs/EVALUATION.md) for measured coverage. The operator can compare up to three scoped candidates. Every link still requires confirmation. Hosted use can incur charges and requires explicit configuration.
+Local rules remain the default. Run `make evaluate-atlas-local` with the [Atlas Local setup](docs/SETUP.md#local-vector-verification) to exercise calibration and held-out retrieval with synthetic embeddings. The operator can compare up to three scoped candidates. Every link still requires confirmation. Hosted use can incur charges and requires explicit configuration.
 
 ## Engineering map
 
@@ -58,4 +63,4 @@ Local rules remain the default. See [the Atlas Local rehearsal](docs/SETUP.md#lo
 
 ## Working decisions
 
-React, TypeScript, Vite, FastAPI, PyMongo Async and MongoDB. Local mode uses explicit rules. The optional Atlas path uses Voyage query and document embeddings. Apache-2.0 is proposed for the application. Include the full license before publishing. No MongoDB server or model weights are distributed here.
+React, TypeScript, Vite, FastAPI, PyMongo Async and MongoDB. Local mode uses explicit rules. The optional Atlas path uses Voyage query and document embeddings. The HausPulse application is licensed under [Apache-2.0](LICENSE).

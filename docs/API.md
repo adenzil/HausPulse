@@ -7,10 +7,10 @@ Base path /api/v1. JSON uses camelCase, RFC 3339 UTC timestamps and opaque strin
 | Method and path | Request | Result |
 |---|---|---|
 | GET /health | None | 200 with ready boolean, 503 if storage unavailable |
-| POST /intake/context | invite | 200 building display name and allowed unitCodes only |
+| POST /intake/context | invite | 200 building display name, allowed unit codes and mode details. Audience mode includes preset choices by language |
 | POST /reports | invite, unitCode, text and Idempotency-Key UUID header | 201 receipt, identical retry 200 |
-| POST /session | operator secret as password field | 200 buildingIds and csrfToken, set opaque HttpOnly SameSite=Strict cookie |
-| GET /session | Cookie | 200 buildingIds and csrfToken for reload |
+| POST /session | operator secret as password field | 200 buildingIds, buildings (`id`, `name`), and csrfToken, set opaque HttpOnly SameSite=Strict cookie |
+| GET /session | Cookie | 200 buildingIds, buildings, and csrfToken for reload |
 | DELETE /session | Cookie and CSRF header | 204, invalidate token |
 
 ~~~http
@@ -36,6 +36,10 @@ Prefix every route below with /api/v1/buildings/{buildingId}. Require an authori
 | GET /reports | unassigned=true, cursor | 200 latest first with match and version |
 | GET /incidents | status=open, cursor | 200 sorted by updatedAt descending, with counts |
 | GET /incidents/{id} | None | 200 incident, draft, counts and chronological reports |
+| GET /projector | None | 200 with matching configuration and up to 25 approved summaries |
+| GET /audience | None | 200 active expiry or null, operator origin only |
+| POST /audience | None | 200 fresh one-hour invitation with expiry, HTTPS intake URL and QR image |
+| DELETE /audience | None | 204 immediately revoke the current audience invitation |
 | POST /reports/{id}/route | One of the commands below | 201 for create, otherwise 200 with reportId, incidentId nullable and reportVersion |
 | POST /incidents/{id}/draft | expectedVersion | 200 updated incident including draft |
 | POST /incidents/{id}/approve | expectedVersion | 200 updated incident with approvedAt in draft |
@@ -62,6 +66,8 @@ Send one object per request. Create requires a 3–80 character title and one al
 
 In detail responses add timeline as an array of report DTOs. Report DTO fields are id, unitCode, text, createdAt, version, incidentId and match as in the storage example. Never serialize vectors, raw tokens, hashes or full database records. Draft rendering reads authoritative reports in a consistent transaction. A second approval or absent draft is a conflict.
 
+The projector uses operator session and building scope checks. It returns `buildingName`, `matching` and `items`. Each item contains only `category`, `status`, `reports` and `unitCount` for an approved open or resolved incident. Items are newest updated first. The browser maps categories to fixed labels. Intake invitations grant no access to this endpoint.
+
 ## Error contract
 
 ~~~json
@@ -79,7 +85,9 @@ In detail responses add timeline as an array of report DTOs. Report DTO fields a
 
 ## Local implementation notes
 
-List responses also include a scoped integer `total`. The client follows cursors to retrieve all pages. The three revision endpoints share one typed action path in OpenAPI. Send the configured `Origin` for all POST and DELETE requests. Same-origin GET requests can omit this header. The local app has no public intake hosting or audience rate limiting. The 429 response is reserved for that future mode.
+List responses also include a scoped integer `total`. The client follows cursors to retrieve all pages. The three revision endpoints share one typed action path in OpenAPI. Send the configured `Origin` for all POST and DELETE requests. Same-origin GET requests can omit this header. Every response includes `X-Request-Id` matching structured API logs. Static content-hashed bundles under `/assets/` use immutable caching; all API and HTML responses use `Cache-Control: no-store`.
+
+When enabled, the public HTTPS origin serves only the intake page, its assets, and the two intake POST endpoints. It accepts a separate audience invitation and server-defined preset text. The operator origin accepts rehearsal invitations. Audience requests over the limit receive 429 and a `Retry-After` header. The signed-in desk can issue or revoke audience invitations on the operator origin using the standard CSRF and building scope checks.
 
 ## Matching fields
 

@@ -49,9 +49,13 @@ Working tree before the first Git commit. Tested on macOS arm64 with Python 3.12
 - [x] Implement scoped Atlas Vector Search and version-guarded anchor maintenance. Verify the real index locally with synthetic vectors, including foreign and resolved exclusions.
 - [x] Preserve visible rules fallback and manual comparison. Confirm that no uncalibrated semantic candidate is preselected.
 - [x] Record the [rules baseline and local vector verification](docs/EVALUATION.md).
-- [ ] Calibrate with actual Voyage responses, run held-out Atlas evaluation and record one real cross-language vector match. Requires separately authorised hosted use.
-- [ ] Add projector and optional replies. Verify access controls before enabling QR. Keep two-tab rehearsal available.
-- [ ] Verify the archive-independent clean clone. Add the approved open-source license and contribution instructions before a public release.
+- [x] Add an Atlas calibration and held-out evaluation runner. Exercise it with fixture-derived vectors on Atlas Local.
+- [ ] Calibrate with actual Voyage responses, run held-out Atlas evaluation and record one real cross-language vector match. Deferred in favour of local synthetic evaluation.
+- [x] Add projector and optional replies. Verify operator and intake permission boundaries locally and keep two-tab rehearsal available.
+- [x] Implement audience-only HTTPS intake, the QR lifecycle, preset reports and rate limits. Verify the flow locally.
+- [ ] Verify audience access and privacy at the venue before enabling QR.
+- [x] Verify the archive-independent clean clone and retain the existing contribution instructions.
+- [x] Add the Apache-2.0 application license.
 
 ### M4 verification · 16 December 2026
 
@@ -60,6 +64,19 @@ Working tree before the first Git commit. Tested on macOS arm64 with Python 3.12
 - make vector-smoke passed on disposable Atlas Local. T09 scope isolation passed locally with synthetic vectors. The Chrome vector test observed the rules fallback, waited for indexing, compared evidence and required explicit selection before attaching. The ordinary rules browser journey also passed.
 - make evaluate measured eight correct and zero wrong suggestions on 16 development cases. All ten held-out cases abstained. No live model results or threshold tuning. The next matching task is the authorised real cross-language evaluation.
 - To reproduce, follow the Atlas Local commands in docs/SETUP.md and run make vector-browser. For the usual demo, keep rules mode and use make demo. No hosted resources were provisioned.
+
+### M4 verification · 17 December 2026
+
+- Projector and acknowledgement changes are in the incident route, generated OpenAPI types, desk and presentation components, and browser suite. `make test` passed 40 tests on the MongoDB replica set. `make lint`, `make build`, `make browser` and `make vector-browser` passed on macOS with Chrome. Vite retained the Lucide directive warnings. T11 verified fixed summaries, rejection of intake-only reads and writes, and removal on approval invalidation. T12 verified all three languages with zero write requests.
+- `make evaluate` reproduced the rules baseline. `make evaluate-atlas-local` used fixture-derived vectors, exercised threshold selection and the held-out gate, and removed all run-scoped anchors. Venue audience checks remain pending. Live Voyage evaluation was deferred at the user's direction.
+- Tested a fresh `git clone --no-local` of a temporary snapshot with no local configuration, dependencies or hosted credentials. `make bootstrap`, `make db-up`, `make seed`, `make lint`, `make build` and `make dev` passed. The checkout served the desk, intake and projector, and an intake request returned 201 with a persisted document in an isolated database. npm reported an optional fsevents install-script warning.
+- To rehearse, approve a draft in the desk, switch the resident acknowledgement through DE, EN and TR, and open **Projector**. Return a report to review and confirm the summary disappears. The next release check is venue audience access and privacy before QR.
+
+### Audience QR verification · 17 December 2026
+
+- Added the audience issue and revoke routes, separate public intake surface, rate limits, preset mobile intake, operator controls and the reference Caddy configuration. OpenAPI types and the Python lockfile include the new endpoints and QR generator.
+- `make test` passed 47 tests against local MongoDB. `make lint`, `make build`, `make browser` and `make audience-browser` passed. Chrome covered separate HTTPS origins, a 390 px preset submission and receipt, private route denial, queue arrival, and rejection after revoking and rescanning the same link. A native barcode decoder read the QR from the rendered image, and Caddy 2.10.2 validated the proxy configuration. The build retained the Lucide directive warnings.
+- For a venue rehearsal, configure the [audience HTTPS origin](docs/SETUP.md#audience-qr), select a building and open **Audience intake**. Scan from a phone on that network and verify its scope before sharing the code. No venue hostname, public access or hosted Voyage run was used in local verification.
 
 ## Suggested 180-minute event budget
 

@@ -8,10 +8,10 @@ Use the Atlas sentence only after verifying live retrieval. Describe the project
 
 ## Before presenting
 
-1. Confirm the application deadline and pitch duration. Prepare one local operator window and a separate intake tab. Use 125% zoom on the projector.
+1. Confirm the application deadline and pitch duration. Prepare one local operator window and a separate intake tab. Open **Projector** from the desk in the browser signed in as the operator. Share that tab and use 125% zoom.
 2. Seed A and B. Create the water incident using F01 and wait for its anchor if using Atlas. Keep F02–F05 ready in a paused replay. Do not include F06 until questions.
 3. Check the actual mode badge and test a matching query. Prepare a local replay if the network fails. Disable real outbound integrations.
-4. Only show audience QR when access checks pass. Ask one volunteer to select a fictional example. Keep raw text off the projector.
+4. Rehearse with the private intake tab. After the venue access and privacy checks, use **Audience intake** to create and download a QR for the active building. Approve an incident draft to make its fixed summary appear on the projector. Close audience intake after the volunteer submission.
 
 ## 90 seconds
 

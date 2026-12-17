@@ -2,14 +2,13 @@ import json
 import os
 
 import httpx
-from dotenv import load_dotenv
+from app.config import load_env
 
 from scripts.seed import fixtures, links
 
-load_dotenv()
-
 
 def replay():
+    load_env()
     origin = os.environ["APP_ORIGIN"]
     if origin not in ("http://localhost:5173", "http://127.0.0.1:8000"):
         raise SystemExit("Local replay only")

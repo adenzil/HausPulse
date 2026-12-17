@@ -250,3 +250,75 @@ async def test_late_query_cannot_restore_dismissed_hint(manager, atlas):
     assert (await manager.db.reports.find_one({"_id": r}))["match"][
         "state"
     ] == "dismissed"
+
+
+async def test_one_excluded_incident_does_not_block_valid_anchors(
+    manager, atlas, monkeypatch
+):
+    db = manager.db
+    r1, i1 = await create(manager)
+    await atlas.maintain(db)
+    r2, i2 = await create(manager, 2, title="Audience hot water")
+    await db.reports.update_one({"_id": r2}, {"$set": {"source": "audience"}})
+    await atlas.maintain(db)
+    assert atlas.failed[r2] == "excluded"
+
+    async def search(collection, pipeline, **kwargs):
+        return AsyncMock(
+            to_list=AsyncMock(
+                return_value=[dict(_id=i1, anchorReportId=r1, score=0.92)]
+            )
+        )
+
+    with monkeypatch.context() as patch:
+        patch.setattr(type(db.incidents), "aggregate", search)
+        result = await enrich(
+            db, dict(buildingId="A", text=fixtures()[20]["text"]), atlas
+        )
+    assert result["mode"] == "atlas"
+    assert [c["incidentId"] for c in result["candidates"]] == [i1]
+
+
+async def test_transient_anchor_failure_expires_and_requeues_waiting_reports(
+    manager, atlas, monkeypatch
+):
+    from types import SimpleNamespace
+
+    clock = SimpleNamespace(monotonic=lambda: 100.0)
+    monkeypatch.setattr("app.matching.atlas.time", clock)
+
+    # Unseen paraphrase F21 arrives before any anchor exists -> category=other, no_anchor.
+    paraphrase_id = (await submit(manager, 21)).json()["receipt"]
+    await drain(manager.db, atlas)
+    waiting = await manager.db.reports.find_one({"_id": paraphrase_id})
+    assert waiting["match"]["category"] == "other"
+    assert waiting["match"]["fallbackReason"] == "no_anchor"
+
+    # Creating a hot_water incident requeues the waiting 'other' report.
+    first_id, incident_id = await create(manager, 1)
+    requeued = await manager.db.reports.find_one({"_id": paraphrase_id})
+    assert requeued["match"]["state"] == "pending"
+
+    # Simulate a transient provider error while maintaining the anchor.
+    original_embed = atlas.voyage.embed
+
+    async def fail_once(text, purpose):
+        raise Unavailable("provider")
+
+    monkeypatch.setattr(atlas.voyage, "embed", fail_once)
+    await atlas.maintain(manager.db)
+    assert atlas.failed[first_id] == "provider"
+
+    # Drain while anchor is still missing -> falls back with provider.
+    await drain(manager.db, atlas)
+    # Restore provider and advance monotonic clock past transient TTL.
+    monkeypatch.setattr(atlas.voyage, "embed", original_embed)
+    clock.monotonic = lambda: 165.0
+    await atlas.maintain(manager.db)
+    updated = await manager.db.incidents.find_one({"_id": incident_id})
+    assert updated.get("embedding") == vector
+
+    # Verify permanent privacy failures do NOT expire after TTL.
+    atlas._record_failure("priv-report", "privacy")
+    clock.monotonic = lambda: 500.0
+    assert atlas._get_failure("priv-report") == "privacy"

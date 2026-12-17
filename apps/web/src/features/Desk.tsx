@@ -1,86 +1,22 @@
-import { useEffect, useState, useRef } from "react";
-import {
-  Inbox,
-  Layers,
-  Clock3,
-  Plus,
-  Undo2,
-  Droplets,
-  Heater,
-  ArrowUpDown,
-  Waves,
-  Wrench,
-  Check,
-  Link2,
-  FileText,
-  Building2,
-  ChevronRight,
-  ClipboardList,
-} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ClipboardList, FileText } from "lucide-react";
 import { api, Failure, type Schema } from "../api";
+import { IncidentDetail } from "./IncidentDetail";
+import { IncidentList } from "./IncidentList";
+import { formatBerlinTime } from "./incidentSummary";
+import { ReportReview } from "./ReportReview";
+import { ReviewQueue } from "./ReviewQueue";
+
 type Incident = Schema["Incident"];
 type Report = Schema["Report"];
-type Category = Incident["category"];
-const labels = {
-  hot_water: "No hot water",
-  lift: "Lift malfunction",
-  heating: "No heating",
-  leak: "Water leak",
-  other: "Other issue",
-};
-const icons = {
-  hot_water: Droplets,
-  lift: ArrowUpDown,
-  heating: Heater,
-  leak: Waves,
-  other: Wrench,
-};
-const fallback: Record<string, string> = {
-  configuration: "Hosted matching disabled or unconfigured",
-  provider: "Embedding service unavailable",
-  privacy: "Private details detected",
-  excluded: "Manual review needed",
-  anchor_pending: "Incident evidence is being indexed",
-  no_anchor: "No matching evidence yet",
-  no_indexed_match: "No suitable indexed result",
-  index_unavailable: "Search index unavailable",
-};
+type RouteCommand = Schema["Create"] | Schema["Link"] | Schema["Dismiss"];
+type Selection = { kind: "report" | "incident"; key: string };
+
 const tabs = ["Review queue", "Incidents", "Details"];
-const date = (value: string) =>
-  new Date(value).toLocaleString("en-GB", {
-    timeZone: "Europe/Berlin",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-function Symptom({ kind }: { kind: Category }) {
-  const Icon = icons[kind];
-  return (
-    <span className={"symbol " + kind}>
-      <Icon size={21} />
-    </span>
-  );
-}
-function stats(i: Incident) {
-  return [
-    i.reports + " report" + (i.reports === 1 ? "" : "s"),
-    i.unitCount + " unit" + (i.unitCount === 1 ? "" : "s"),
-  ].join(" · ");
-}
-function Original({ r }: { r: Report }) {
-  return (
-    <>
-      <div className="row">
-        <b>Unit {r.unitCode}</b>
-        <small>{date(r.createdAt)}</small>
-      </div>
-      <p dir="auto">{r.text}</p>
-    </>
-  );
-}
-async function all<T>(path: string) {
+
+async function all<T extends { id: string }>(path: string): Promise<T[]> {
   let cursor: string | null = null;
+  const seen = new Set<string>();
   const items: T[] = [];
   do {
     const page: { items: T[]; nextCursor: string | null } = await api(
@@ -88,18 +24,17 @@ async function all<T>(path: string) {
         "?limit=100" +
         (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
     );
-    items.push(...page.items);
+    for (const item of page.items) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        items.push(item);
+      }
+    }
     cursor = page.nextCursor;
   } while (cursor);
   return items;
 }
-type Selection = { kind: "report" | "incident"; key: string };
-type View = {
-  queue: Report[];
-  incidents: Incident[];
-  detail?: Schema["Detail"];
-  time: string;
-};
+
 export function Desk({
   id,
   csrf,
@@ -109,22 +44,29 @@ export function Desk({
   csrf: string;
   expire: () => void;
 }) {
-  const base = "buildings/" + id + "/";
-  const [data, set] = useState<View>(),
-    [offline, fail] = useState(false),
-    [busy, wait] = useState(false),
-    [notice, say] = useState(""),
-    [error, warn] = useState(""),
-    [tab, show] = useState(0);
-  const [selection, select] = useState<Selection>(),
-    [manual, pick] = useState(""),
-    [form, toggle] = useState(false),
-    [category, choose] = useState<Category>("other"),
-    [title, write] = useState("");
-  const flight = useRef(false),
-    revision = useRef(0);
-  const queue = data?.queue ?? [],
-    incidents = data?.incidents ?? [];
+  const base = `buildings/${encodeURIComponent(id)}/`;
+  const [lists, setLists] = useState<{
+    queue: Report[];
+    incidents: Incident[];
+    time: string;
+  }>();
+  const [detail, setDetail] = useState<Schema["Detail"]>();
+  const [offline, setOffline] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [tab, setTab] = useState(0);
+  const [selection, setSelection] = useState<Selection>();
+  const [manual, setManual] = useState("");
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const expireRef = useRef(expire);
+  expireRef.current = expire;
+
+  const queue = lists?.queue ?? [];
+  const incidents = lists?.incidents ?? [];
   const current =
     selection?.kind === "report"
       ? queue.find((r) => r.id === selection.key)
@@ -137,133 +79,181 @@ export function Desk({
   const suggestion = options.find((c) => !semantic || c.preferred)?.incidentId;
   const target = manual || suggestion;
   const selectedId = selection?.kind === "incident" ? selection.key : target;
-  const detail = data?.detail?.id === selectedId ? data?.detail : undefined;
+  const selectedIncident = selectedId
+    ? incidents.find((i) => i.id === selectedId)
+    : undefined;
+  const selectedDetail = detail?.id === selectedId ? detail : undefined;
+
   function open(next?: Selection) {
-    select(next);
-    pick("");
-    toggle(false);
-    show(next ? 2 : 0);
-    warn("");
-    say("");
+    setSelection(next);
+    setManual("");
+    setTab(next ? 2 : 0);
+    setError("");
+    setNotice("");
   }
+
   useEffect(() => {
     let active = true;
-    const rev = ++revision.current;
-    async function refresh() {
-      if (!active || busy) return;
-      if (flight.current) {
-        setTimeout(refresh, 100);
-        return;
-      }
-      flight.current = true;
+    let inFlight = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
+
+    async function refreshLists() {
+      if (!active || busy || inFlight) return;
+      inFlight = true;
       try {
-        const [queue, incidents] = await Promise.all([
+        const [nextQueue, nextIncidents] = await Promise.all([
           all<Report>(base + "reports"),
           all<Incident>(base + "incidents"),
         ]);
-        const detail =
-          selectedId && incidents.some((i) => i.id === selectedId)
-            ? await api<Schema["Detail"]>(base + "incidents/" + selectedId)
-            : undefined;
-        if (active && rev === revision.current) {
-          set({
-            queue,
-            incidents,
-            detail,
-            time: new Date().toLocaleTimeString("en-GB", {
-              timeZone: "Europe/Berlin",
-            }),
-          });
-          fail(false);
-          if (
-            selection &&
-            !(selection.kind === "report" ? queue : incidents).some(
-              (x) => x.id === selection.key,
-            )
-          ) {
-            open();
-            warn("This item changed. Review the refreshed list.");
-          }
+        if (!active) return;
+        setLists({
+          queue: nextQueue,
+          incidents: nextIncidents,
+          time: formatBerlinTime(new Date()),
+        });
+        setOffline(false);
+        const currentSelection = selectionRef.current;
+        if (
+          currentSelection &&
+          !(
+            currentSelection.kind === "report" ? nextQueue : nextIncidents
+          ).some((item) => item.id === currentSelection.key)
+        ) {
+          open();
+          setError("This item changed. Review the refreshed list.");
         }
-      } catch (e) {
-        if (active) {
-          fail(true);
-          if (e instanceof Failure && e.status === 401) expire();
+      } catch (err) {
+        if (!active) return;
+        setOffline(true);
+        if (err instanceof Failure && err.status === 401) {
+          expireRef.current();
         }
       } finally {
-        flight.current = false;
+        inFlight = false;
       }
     }
-    void refresh();
-    const timer = setInterval(() => {
-      if (!flight.current) void refresh();
-    }, 2000);
+
+    void refreshLists();
+    timer = setInterval(() => void refreshLists(), 2000);
     return () => {
       active = false;
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
     };
-  }, [selection, selectedId, busy]);
-  async function change(
-    path: string,
-    body: unknown,
-    message: string,
-    next?: Selection,
-  ) {
-    wait(true);
-    warn("");
-    say("");
-    try {
-      const res = await api<Schema["Result"]>(base + path, body, {
-        "X-CSRF-Token": csrf,
+  }, [base, busy, refreshTick]);
+
+  const selectedVersion = selectedIncident?.version;
+  useEffect(() => {
+    if (!selectedId || !selectedVersion) {
+      setDetail(undefined);
+      return;
+    }
+    let active = true;
+    api<Schema["Detail"]>(base + "incidents/" + encodeURIComponent(selectedId))
+      .then((loaded) => {
+        if (active) setDetail(loaded);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err instanceof Failure && err.status === 401) {
+          expireRef.current();
+        }
       });
-      open(res.incidentId ? { kind: "incident", key: res.incidentId } : next);
-      say(message);
-    } catch (e) {
-      if (e instanceof Failure && e.status === 401) expire();
-      else
-        warn(
-          e instanceof Failure && e.status === 409
-            ? "This item changed. Review the latest version before trying again."
-            : "Could not save. Check the connection and retry.",
-        );
-    } finally {
-      wait(false);
+    return () => {
+      active = false;
+    };
+  }, [base, selectedId, selectedVersion, refreshTick]);
+
+  function handleMutationError(err: unknown) {
+    if (err instanceof Failure && err.status === 401) {
+      expire();
+    } else if (err instanceof Failure && err.status === 409) {
+      setError(
+        "This item changed. Review the latest version before trying again.",
+      );
+      setRefreshTick((n) => n + 1);
+    } else {
+      setError("Could not save. Check the connection and retry.");
     }
   }
-  function route(r: Report, action: string, extra: object, message: string) {
-    return change(
-      "reports/" + r.id + "/route",
-      { action, reportVersion: r.version, ...extra },
-      message,
-    );
+
+  async function routeReport(
+    report: Report,
+    command: RouteCommand,
+    message: string,
+  ) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await api<Schema["Result"]>(
+        `${base}reports/${encodeURIComponent(report.id)}/route`,
+        command,
+        { "X-CSRF-Token": csrf },
+      );
+      open(
+        result.incidentId
+          ? { kind: "incident", key: result.incidentId }
+          : undefined,
+      );
+      setNotice(message);
+      setRefreshTick((n) => n + 1);
+    } catch (err) {
+      handleMutationError(err);
+    } finally {
+      setBusy(false);
+    }
   }
-  function edit(i: Incident, action: "draft" | "approve" | "resolve") {
+
+  async function editIncident(
+    incident: Incident,
+    action: "draft" | "approve" | "resolve",
+  ) {
     if (
       action === "resolve" &&
       !confirm(
         "Resolve this incident? It will become read-only and leave the open list.",
       )
-    )
+    ) {
       return;
-    return change(
-      "incidents/" + i.id + "/" + action,
-      { expectedVersion: i.version },
-      {
-        draft: "German draft prepared.",
-        approve: "Approved locally · Nothing sent",
-        resolve: "Incident resolved.",
-      }[action],
-      action === "resolve" ? undefined : { kind: "incident", key: i.id },
-    );
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await api<Schema["Incident"]>(
+        `${base}incidents/${encodeURIComponent(incident.id)}/${action}`,
+        { expectedVersion: incident.version },
+        { "X-CSRF-Token": csrf },
+      );
+      open(
+        action === "resolve"
+          ? undefined
+          : { kind: "incident", key: incident.id },
+      );
+      setNotice(
+        {
+          draft: "German draft prepared.",
+          approve: "Approved locally · Nothing sent",
+          resolve: "Incident resolved.",
+        }[action],
+      );
+      setRefreshTick((n) => n + 1);
+    } catch (err) {
+      handleMutationError(err);
+    } finally {
+      setBusy(false);
+    }
   }
+
   const disabled = busy || offline;
+
   return (
     <main className="desk">
       <div className="heading">
         <div>
           <h1>Maintenance desk</h1>
           <p aria-live="polite">
-            {data
+            {lists
               ? queue.length +
                 " unassigned · " +
                 incidents.length +
@@ -274,7 +264,8 @@ export function Desk({
         </div>
         <small className="sync">
           <i className={offline ? "off" : ""} />
-          {offline ? "Reconnecting · " : ""}Last sync {data?.time ?? "—"} Berlin
+          {offline ? "Reconnecting · " : ""}Last sync {lists?.time ?? "—"}{" "}
+          Berlin
         </small>
       </div>
       {error && <div role="alert">{error}</div>}
@@ -284,91 +275,32 @@ export function Desk({
           {notice}
         </div>
       )}
-      <nav>
-        {tabs.map((t, i) => (
-          <button key={t} aria-pressed={tab === i} onClick={() => show(i)}>
-            {t}
+      <nav role="tablist" aria-label="Workspace panels">
+        {tabs.map((label, index) => (
+          <button
+            key={label}
+            role="tab"
+            aria-selected={tab === index}
+            onClick={() => setTab(index)}
+          >
+            {label}
           </button>
         ))}
       </nav>
       <div className="columns" data-tab={tab}>
-        <section>
-          <h2>
-            <Inbox /> Review queue <em>{queue.length}</em>
-          </h2>
-          {queue.map((r) => (
-            <button
-              key={r.id}
-              className="card"
-              aria-pressed={current?.id === r.id}
-              onClick={() => open({ kind: "report", key: r.id })}
-            >
-              <Original r={r} />
-              <span className="review">
-                {r.match.state === "pending"
-                  ? "Checking…"
-                  : r.match.candidates.some((c) =>
-                        incidents.some((i) => i.id === c.incidentId),
-                      )
-                    ? r.match.mode === "atlas"
-                      ? "Compare · Atlas"
-                      : "Match suggested"
-                    : "Needs review"}
-              </span>
-              {r.match.fallbackReason && (
-                <small className="fallback">Rules fallback</small>
-              )}
-            </button>
-          ))}
-          {data && !queue.length && (
-            <div className="empty">
-              <Inbox />
-              Queue clear<small>New resident reports will appear here.</small>
-            </div>
-          )}
-        </section>
-        <section>
-          <h2>
-            <Layers /> Open incidents <em>{incidents.length}</em>
-          </h2>
-          {incidents.map((i) => (
-            <button
-              key={i.id}
-              className="card"
-              aria-pressed={selectedId === i.id}
-              onClick={() => open({ kind: "incident", key: i.id })}
-            >
-              <div className="row">
-                <Symptom kind={i.category} />
-                <strong>{i.title}</strong>
-                <ChevronRight />
-              </div>
-              <div className="metrics">
-                <Building2 size={16} />
-                {stats(i)}
-              </div>
-              <div className="row">
-                <small>
-                  <Clock3 size={14} /> Since {i.firstSeen && date(i.firstSeen)}
-                </small>
-                <span className="badge">
-                  {i.draft?.approvedAt
-                    ? "Approved locally"
-                    : i.draft
-                      ? "Draft ready"
-                      : "Open"}
-                </span>
-              </div>
-            </button>
-          ))}
-          {data && !incidents.length && (
-            <div className="empty">
-              <Layers />
-              No open incidents
-              <small>Create an incident from a report in review.</small>
-            </div>
-          )}
-        </section>
+        <ReviewQueue
+          queue={queue}
+          incidents={incidents}
+          loaded={Boolean(lists)}
+          selectedId={current?.id}
+          onSelect={(reportId) => open({ kind: "report", key: reportId })}
+        />
+        <IncidentList
+          incidents={incidents}
+          loaded={Boolean(lists)}
+          selectedId={selectedId}
+          onSelect={(incidentId) => open({ kind: "incident", key: incidentId })}
+        />
         <section>
           <h2>
             <ClipboardList /> {current ? "Review report" : "Incident details"}
@@ -384,246 +316,46 @@ export function Desk({
           ) : (
             <article>
               {current && (
-                <>
-                  <Original r={current} />
-                  {current.match.fallbackReason && (
-                    <p className="notice">
-                      Rules fallback ·{" "}
-                      {fallback[current.match.fallbackReason] ??
-                        "Semantic matching unavailable"}
-                    </p>
-                  )}
-                  {semantic && options.length > 0 && (
-                    <div className="alternatives">
-                      <b>Similar reports · Atlas</b>
-                      <small>
-                        {suggestion
-                          ? "Review the highlighted match."
-                          : "Compare the evidence before linking."}
-                      </small>
-                      {options.map((c) => (
-                        <button
-                          key={c.incidentId}
-                          className="secondary"
-                          aria-pressed={target === c.incidentId}
-                          onClick={() => pick(c.incidentId)}
-                        >
-                          {incidents.find((i) => i.id === c.incidentId)?.title}
-                          <ChevronRight />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {target && (
-                    <div className="compare">
-                      <b>
-                        {semantic &&
-                        options.some((c) => c.incidentId === target)
-                          ? "Semantic similarity · Atlas"
-                          : manual
-                            ? "Selected incident"
-                            : "Same symptom · Rules"}
-                      </b>
-                      {detail && (
-                        <>
-                          <h3>{detail.title}</h3>
-                          <Original
-                            r={
-                              detail.timeline.find(
-                                (r) => r.id === detail.anchorReportId,
-                              ) ?? detail.timeline[0]
-                            }
-                          />
-                          <button
-                            disabled={disabled}
-                            onClick={() =>
-                              route(
-                                current,
-                                "attach",
-                                {
-                                  incidentId: detail.id,
-                                  incidentVersion: detail.version,
-                                },
-                                "Report attached." +
-                                  (detail.draft
-                                    ? " Previous draft cleared."
-                                    : ""),
-                              )
-                            }
-                          >
-                            <Link2 />
-                            Attach to this incident
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-                  {incidents.length > 0 && (
-                    <label>
-                      {suggestion ? "Choose another" : "Choose an incident"}
-                      <select
-                        value={manual}
-                        onChange={(e) => pick(e.target.value)}
-                      >
-                        <option value="">
-                          {suggestion
-                            ? "Suggested incident"
-                            : "Select manually"}
-                        </option>
-                        {incidents.map((i) => (
-                          <option key={i.id} value={i.id}>
-                            {i.title} · {i.firstSeen && date(i.firstSeen)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {form ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        route(
-                          current,
-                          "create",
-                          { category, title },
-                          "Incident created.",
-                        );
-                      }}
-                    >
-                      <label>
-                        Symptom
-                        <select
-                          value={category}
-                          onChange={(e) => {
-                            const k = e.target.value as Category;
-                            choose(k);
-                            write(labels[k]);
-                          }}
-                        >
-                          {Object.entries(labels).map(([k, v]) => (
-                            <option key={k} value={k}>
-                              {v}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label>
-                        Incident title
-                        <input
-                          value={title}
-                          onChange={(e) => write(e.target.value)}
-                          required
-                          minLength={3}
-                          maxLength={80}
-                        />
-                      </label>
-                      <button disabled={disabled || title.trim().length < 3}>
-                        Create incident
-                      </button>
-                    </form>
-                  ) : (
-                    <button
-                      className={target ? "secondary" : ""}
-                      onClick={() => {
-                        toggle(true);
-                        choose(current.match.category);
-                        write(labels[current.match.category]);
-                      }}
-                    >
-                      <Plus />
-                      Create separate incident
-                    </button>
-                  )}
-                  {options.length > 0 && (
-                    <button
-                      className="plain"
-                      disabled={disabled}
-                      onClick={() =>
-                        route(
-                          current,
-                          "dismiss",
-                          {},
-                          "Suggestion dismissed. Report remains in review.",
-                        )
-                      }
-                    >
-                      Dismiss suggestion
-                    </button>
-                  )}
-                </>
+                <ReportReview
+                  key={current.id}
+                  report={current}
+                  incidents={incidents}
+                  options={options}
+                  semantic={semantic}
+                  suggestion={suggestion}
+                  manual={manual}
+                  target={target}
+                  detail={selectedDetail}
+                  disabled={disabled}
+                  onPick={setManual}
+                  onRoute={(report, cmd, msg) =>
+                    void routeReport(report, cmd, msg)
+                  }
+                />
               )}
-              {!current && detail && (
-                <>
-                  <h3>{detail.title}</h3>
-                  <b>{stats(detail)}</b>
-                  <div className="work">
-                    <h4>
-                      <FileText size={17} /> German work order
-                    </h4>
-                    {detail.draft ? (
-                      <>
-                        <p lang="de">{detail.draft.text}</p>
-                        {detail.draft.approvedAt ? (
-                          <b>Approved locally · Nothing sent</b>
-                        ) : (
-                          <button
-                            disabled={disabled}
-                            onClick={() => edit(detail, "approve")}
-                          >
-                            <Check />
-                            Approve draft
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <small>
-                          Based on confirmed reports. Nothing will be sent.
-                        </small>
-                        <button
-                          disabled={disabled}
-                          onClick={() => edit(detail, "draft")}
-                        >
-                          Generate draft
-                        </button>
-                      </>
-                    )}
-                  </div>
-                  <button
-                    className="secondary"
-                    disabled={disabled}
-                    onClick={() => edit(detail, "resolve")}
-                  >
-                    Resolve incident
-                  </button>
-                  <h4>Confirmed reports</h4>
-                  {detail.timeline.map((r) => (
-                    <div key={r.id} className="timeline">
-                      <Original r={r} />
-                      <button
-                        className="plain"
-                        disabled={disabled}
-                        onClick={() =>
-                          route(
-                            r,
-                            "detach",
-                            {
-                              incidentId: detail.id,
-                              incidentVersion: detail.version,
-                            },
-                            "Returned to review." +
-                              (detail.draft ? " Previous draft cleared." : ""),
-                          )
-                        }
-                      >
-                        <Undo2 />
-                        Return to review
-                      </button>
-                    </div>
-                  ))}
-                </>
+              {!current && selectedDetail && (
+                <IncidentDetail
+                  detail={selectedDetail}
+                  disabled={disabled}
+                  onEdit={(incident, action) =>
+                    void editIncident(incident, action)
+                  }
+                  onDetach={(report, incident) =>
+                    void routeReport(
+                      report,
+                      {
+                        action: "detach",
+                        reportVersion: report.version,
+                        incidentId: incident.id,
+                        incidentVersion: incident.version,
+                      },
+                      "Returned to review." +
+                        (incident.draft ? " Previous draft cleared." : ""),
+                    )
+                  }
+                />
               )}
-              {!current && !detail && "Loading…"}
+              {!current && !selectedDetail && "Loading…"}
             </article>
           )}
         </section>

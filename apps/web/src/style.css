@@ -228,6 +228,92 @@ header {
   font-size: 12px;
   font-weight: 600;
 }
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.nav-link:hover {
+  background: #e6f6f1;
+}
+.header-alert {
+  max-width: 1700px;
+  margin: 12px auto 0;
+  padding-inline: 3.2vw;
+}
+.projector {
+  padding-block: clamp(24px, 6vw, 90px);
+}
+.projector h1 {
+  font-size: clamp(40px, 7vw, 100px);
+}
+.projector h2 {
+  color: var(--muted);
+}
+.projector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 20px;
+  list-style: none;
+  padding: 0;
+  margin-block: 32px;
+}
+.projector-grid li {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(20px, 3.2vw, 48px);
+}
+.projector-grid h3 {
+  font-size: clamp(23px, 3vw, 48px);
+}
+.projector-grid p {
+  font-size: clamp(18px, 2vw, 30px);
+}
+details.work summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details.work label {
+  margin-block-start: 10px;
+}
+.audience-invite {
+  margin: 16px 3.2vw 0;
+  padding: 14px 18px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.audience-invite summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.audience-invite figcaption a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--green);
+  font-weight: 600;
+}
+.audience-invite figure {
+  margin: 12px 0;
+}
+.audience-invite figure img {
+  max-width: 100%;
+  height: auto;
+}
+.audience-invite button {
+  margin: 4px 8px 4px 0;
+}
 @media (max-width: 740px) {
   .login {
     display: block;
@@ -336,7 +422,8 @@ article,
   filter: none;
   border-color: #94bcb7;
 }
-[aria-pressed="true"] {
+[aria-pressed="true"],
+[aria-selected="true"] {
   border-color: var(--green);
   box-shadow: 0 0 0 1px var(--green);
   background: #f4fffc;
@@ -515,4 +602,14 @@ nav {
 .alternatives button[aria-pressed="true"] {
   background: #e2f4ef;
   border-color: var(--green);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

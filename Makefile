@@ -15,6 +15,7 @@ seed:
 dev:
 	$(PY) scripts/dev.py
 types:
+	mkdir -p .local
 	$(PY) -c 'from app.main import app; import json; json.dump(app.openapi(),open(".local/api.json","w"))'
 	$(WEB) run types
 test:
@@ -31,16 +32,22 @@ reset-demo:
 stop:
 	$(PY) scripts/dev.py --stop
 	$(COMPOSE) stop
-.PHONY: browser latency links
+.PHONY: browser audience-browser latency links
 browser: build
 	$(PY) scripts/browser.py
+audience-browser: build
+	$(PY) scripts/audience_browser.py
 latency: build
 	$(PY) scripts/latency.py
 links:
-	@$(PY) -c 'from scripts.seed import links,json,os; [print(k,os.environ["APP_ORIGIN"]+"/report#invite="+v) for k,v in json.loads(links.read_text()).items()]'
-.PHONY: evaluate vector-smoke
+	@$(PY) scripts/seed.py --links
+.PHONY: evaluate evaluate-atlas evaluate-atlas-local vector-smoke
 evaluate:
 	$(PY) scripts/evaluate.py
+evaluate-atlas:
+	$(PY) scripts/evaluate.py --atlas
+evaluate-atlas-local:
+	$(PY) scripts/evaluate.py --atlas-local
 vector-smoke:
 	$(PY) scripts/vector_smoke.py
 .PHONY: vector-browser

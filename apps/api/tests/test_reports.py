@@ -21,14 +21,17 @@ async def submit(c, n=2, **changes):
 
 async def test_validation(api):
     for length in (0, 4, 5, 1000, 1001):
-        assert (await submit(api, text=" x".strip() * length + " ")).status_code == (
-            201 if length in (5, 1000) else 422
-        )
+        res = await submit(api, text=" x".strip() * length + " ")
+        assert res.status_code == (201 if length in (5, 1000) else 422)
+        if res.status_code == 422:
+            assert res.json()["error"]["code"] == "invalid_text"
     assert (await submit(api, 3)).status_code == 201
     assert (await api.db.reports.find_one({"unitCode": "31"}))["text"] == fixtures()[2][
         "text"
     ]
-    assert (await submit(api, unitCode="99")).status_code == 422
+    bad_unit = await submit(api, unitCode="99")
+    assert bad_unit.status_code == 422
+    assert bad_unit.json()["error"]["code"] == "invalid_unit"
     assert (await submit(api, buildingId="B")).status_code == 422
     await api.db.buildings.update_many({}, {"$set": {"inviteExpiresAt": now()}})
     assert (await submit(api)).status_code == 403

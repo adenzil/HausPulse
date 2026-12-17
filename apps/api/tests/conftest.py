@@ -7,7 +7,7 @@ from app.storage.db import seed
 
 
 @pytest.fixture
-async def api(monkeypatch):
+async def api(monkeypatch, request):
     monkeypatch.setenv("MATCH_MODE", "rules")
     monkeypatch.setenv("ALLOW_HOSTED_EMBEDDINGS", "false")
     monkeypatch.setenv("VOYAGE_API_KEY", "")
@@ -16,7 +16,11 @@ async def api(monkeypatch):
         "MONGODB_URI", "mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true"
     )
     monkeypatch.setenv("OPERATOR_PASSWORD", "test-pass")
-    monkeypatch.setenv("APP_ORIGIN", "http://localhost:5173")
+    audience_enabled = getattr(request, "param", False)
+    origin = "https://localhost:5173" if audience_enabled else "http://localhost:5173"
+    monkeypatch.setenv("APP_ORIGIN", origin)
+    monkeypatch.setenv("PUBLIC_INTAKE", "true" if audience_enabled else "false")
+    monkeypatch.setenv("AUDIENCE_ORIGIN", "https://intake.example.test")
     async with app.router.lifespan_context(app):
         db = app.state.db
         assert db.name == "hauspulse_test"
@@ -25,7 +29,7 @@ async def api(monkeypatch):
         tokens = await seed(db, {})
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
-            base_url="http://localhost:5173/api/v1/",
+            base_url=origin + "/api/v1/",
             headers={"Origin": os.environ["APP_ORIGIN"]},
         ) as c:
             c.db = db

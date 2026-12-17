@@ -1,0 +1,24 @@
+{$AUDIENCE_ORIGIN} {
+	tls {$AUDIENCE_CERT} {$AUDIENCE_KEY}
+
+	@assets {
+		method GET HEAD
+		path /report /assets/* /street.svg
+	}
+	@intake {
+		method POST
+		path /api/v1/intake/context /api/v1/reports
+	}
+	handle @assets {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle @intake {
+		request_body {
+			max_size 4KB
+		}
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle {
+		respond 404
+	}
+}
