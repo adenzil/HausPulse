@@ -22,7 +22,7 @@ CHOICES = {
     "TR": [
         "Duştan sadece soğuk su geliyor.",
         "Asansör çalışmıyor.",
-        "Kaloriferler buz gibi.",
+        "Isıtma çalışmıyor.",
     ],
 }
 PRESETS = frozenset(text for messages in CHOICES.values() for text in messages)

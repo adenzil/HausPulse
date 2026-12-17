@@ -7,7 +7,7 @@ import pytest
 from app.audience import CHOICES, RateLimits, audience_origin
 from app.main import app
 from app.matching.atlas import Atlas
-from app.matching.rules import enrich
+from app.matching.rules import classify, enrich
 from app.routes import reports
 from app.storage.db import digest, now
 
@@ -265,3 +265,40 @@ def test_audience_requires_separate_https_origin(unsafe, monkeypatch):
     monkeypatch.setenv("AUDIENCE_ORIGIN", unsafe)
     with pytest.raises(RuntimeError, match="separate HTTPS"):
         audience_origin()
+
+
+@pytest.mark.parametrize("api", [True], indirect=True)
+async def test_audience_presets_match_across_languages_and_reject_held_out(manager):
+    expected = ["hot_water", "lift", "heating"]
+    for messages in CHOICES.values():
+        assert [classify(text) for text in messages] == expected
+    assert classify("Kaloriferler buz gibi.") == "other"
+
+    invite = token(await manager.post(A))
+    async with phone() as visitor:
+        held_out = await submit(visitor, invite, text="Kaloriferler buz gibi.")
+        assert held_out.status_code == 422
+        assert held_out.json()["error"]["code"] == "invalid_preset"
+
+        first = await submit(visitor, invite, unitCode="12", text=CHOICES["EN"][2])
+        assert first.status_code == 201
+        first_id = first.json()["receipt"]
+        created = await manager.post(
+            f"buildings/A/reports/{first_id}/route",
+            json={
+                "action": "create",
+                "reportVersion": 1,
+                "category": "heating",
+                "title": "No heating",
+            },
+        )
+        assert created.status_code == 201
+        incident_id = created.json()["incidentId"]
+
+        second = await submit(visitor, invite, unitCode="24", text=CHOICES["TR"][2])
+        assert second.status_code == 201
+        row = await manager.db.reports.find_one({"_id": second.json()["receipt"]})
+        match = await enrich(manager.db, row)
+        assert match["mode"] == "rules"
+        assert match["category"] == "heating"
+        assert [c["incidentId"] for c in match["candidates"]] == [incident_id]

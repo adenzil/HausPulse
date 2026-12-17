@@ -27,6 +27,7 @@ phrases: dict[Category, list[str]] = {
         "no heating",
         "heating is broken",
         "heizung funktioniert nicht",
+        "ısıtma çalışmıyor",
     ],
     "lift": [
         "elevator isn't working",

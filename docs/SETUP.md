@@ -50,7 +50,7 @@ Use `uv run --frozen pytest -q` for tests. The Makefile lists the OpenAPI genera
 
 ## Audience QR
 
-Run `make audience-browser` for the Chrome rehearsal using loopback HTTPS and a temporary certificate. It drives the operator and audience pages against the local test database. Chrome and OpenSSL are required.
+Run `make audience-browser` for the automated Chrome rehearsal using loopback HTTPS and a temporary certificate. It drives the operator and audience pages against the local test database. To rehearse the QR code and grouping flow manually on this machine against `hauspulse_demo`, run `make audience-dev` and open `https://localhost:8443/manage` (accepting the temporary self-signed certificate for both `localhost` and `127.0.0.1`). Chrome and OpenSSL are required.
 
 For phones at the venue, use a hostname reachable from the audience network and a TLS certificate that their browsers already trust. Keep the desk and FastAPI on loopback. Build the production assets with `make build` and stop the development services with `PYTHONPATH=apps/api:. uv run --frozen python scripts/dev.py --stop`. Leave MongoDB running.
 

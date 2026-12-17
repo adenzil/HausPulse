@@ -32,11 +32,13 @@ reset-demo:
 stop:
 	$(PY) scripts/dev.py --stop
 	$(COMPOSE) stop
-.PHONY: browser audience-browser latency links
+.PHONY: browser audience-browser audience-dev latency links
 browser: build
 	$(PY) scripts/browser.py
 audience-browser: build
 	$(PY) scripts/audience_browser.py
+audience-dev: build
+	$(PY) scripts/audience_dev.py
 latency: build
 	$(PY) scripts/latency.py
 links:

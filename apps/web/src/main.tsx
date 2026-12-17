@@ -187,6 +187,7 @@ function Manager() {
           key={activeBuilding}
           building={activeBuilding}
           csrf={session.csrfToken}
+          expire={() => setSession(null)}
         />
       )}
       <Desk
