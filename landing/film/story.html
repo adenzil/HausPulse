@@ -1,0 +1,298 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  @font-face {
+    font-family: Manrope;
+    src: url(../node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2);
+    font-weight: 200 800;
+  }
+  @font-face {
+    font-family: Manrope;
+    src: url(../node_modules/@fontsource-variable/manrope/files/manrope-latin-ext-wght-normal.woff2);
+    font-weight: 200 800;
+    unicode-range: U+0100-024F;
+  }
+  @font-face {
+    font-family: Display;
+    src: url(../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2);
+  }
+</style>
+<canvas width="1280" height="720"></canvas>
+<script>
+  const canvas = document.querySelector("canvas"),
+    c = canvas.getContext("2d", { willReadFrequently: true });
+  const house = new Image(),
+    logo = new Image();
+  house.src = "../public/berlin.webp";
+  logo.src = "../public/haus.svg";
+  const ready = Promise.all([
+    house.decode(),
+    logo.decode(),
+    document.fonts.load("700 28px Manrope", "Duştan soğuk"),
+    document.fonts.load("50px Display"),
+  ]).then(() => true);
+  const ink = "#201f1d",
+    paper = "#fcfaf5",
+    orange = "#fa5523",
+    green = "#17634b",
+    mint = "#d9f3e5",
+    sand = "#eee9df";
+  const messages = [
+    "My shower only runs cold.",
+    "Seit heute Morgen habe ich kein warmes Wasser.",
+    "Duştan sadece soğuk su geliyor.",
+    "There is no hot water in the kitchen.",
+    "The elevator isn't working.",
+  ];
+  const units = ["12", "24", "31", "16", "08"];
+  function box(x, y, w, h, r, color) {
+    c.fillStyle = color;
+    c.beginPath();
+    c.roundRect(x, y, w, h, r);
+    c.fill();
+  }
+  function dot(x, y, r, color) {
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fillStyle = color;
+    c.fill();
+  }
+  function label(str, x, y, size, weight = 700, color = ink, max = 1200) {
+    c.font =
+      weight === "italic"
+        ? size + "px Display"
+        : weight + " " + size + "px Manrope";
+    c.fillStyle = color;
+    c.fillText(str, x, y, max);
+  }
+  function avatar(i, x, y) {
+    const skin = ["#bd7553", "#ffd0a4", "#e29c6f", "#874a35", "#f8bf92"][i],
+      hair = ["#291e20", "#b85021", "#352521", "#231c20", "#5d5851"][i];
+    c.save();
+    c.translate(x, y);
+    dot(0, 0, 36, ["#ffd8bb", "#d8e6e5", "#f8d994", "#ebd9ce", "#d8def9"][i]);
+    c.clip();
+    if (i % 2 === 0) box(-21, -24, 42, 49, 20, hair);
+    if (i === 3)
+      for (let k = -2; k <= 2; k++) dot(7 * k, -19 + 2 * k * k, 10, hair);
+    dot(0, 44, 31, [orange, "#375c64", "#613b62", "#da8b24", "#234b3f"][i]);
+    box(-6, 4, 12, 17, 5, skin);
+    box(-16, -19, 32, 34, 15, skin);
+    dot(-6, -1, 1.8, ink);
+    dot(6, -1, 1.8, ink);
+    box(-3, 7, 6, 1.6, 1, ink);
+    c.rotate(i % 2 ? 0.24 : -0.32);
+    box(-18, -24, 36, 14, 7, hair);
+    if (i === 0) dot(-6, -27, 10, hair);
+    c.restore();
+  }
+  const ease = (v) => 1 - (1 - Math.max(0, Math.min(1, v))) ** 3;
+  function action(x, y, width, title, done, seconds) {
+    box(x, y, width, 58, 14, done ? mint : "#383632");
+    label(
+      done ? "✓  " + title : title,
+      x + 22,
+      y + 38,
+      25,
+      800,
+      done ? green : "white",
+      width - 40,
+    );
+    if (Math.abs(seconds) < 0.5) {
+      c.save();
+      c.translate(
+        x + width - 30,
+        y + 39 + 55 * (1 - ease((seconds + 0.5) * 2)),
+      );
+      dot(0, 0, 12 + 18 * ease(seconds * 3), "#ff632740");
+      const p = new Path2D("M0 0 L6 32 L13 23 L22 37 L30 32 L21 19 L32 17 Z");
+      c.strokeStyle = "white";
+      c.lineWidth = 4;
+      c.stroke(p);
+      c.fillStyle = orange;
+      c.fill(p);
+      c.restore();
+    }
+  }
+  function intake(t) {
+    label("Five residents", 54, 178, 61, 800);
+    label("send reports.", 54, 249, 76, "italic", "#dc4417");
+    c.save();
+    c.globalCompositeOperation = "multiply";
+    const w = 536;
+    c.drawImage(house, 264 - w / 2, 715 - w * 0.8, w, w * 0.8);
+    c.restore();
+    messages.forEach((m, i) => {
+      const elapsed = t - i * 1.48,
+        a = ease(elapsed * 2);
+      if (!a) return;
+      c.save();
+      c.globalAlpha = a;
+      c.translate(535, 106 + i * 112 + 36 * (1 - a));
+      box(0, 0, 690, 100, 23, "#e7e1d7");
+      box(1, 1, 688, 98, 22, "white");
+      avatar(i, 54, 50);
+      label("Unit " + units[i], 108, 37, 21, 800, "#746858");
+      label(
+        m.slice(0, Math.ceil(m.length * Math.min(1, elapsed / 1.05))),
+        108,
+        75,
+        25,
+        650,
+        ink,
+        561,
+      );
+      if (elapsed > 1.1) label("✓  Submitted", 527, 37, 20, 800, green);
+      else label("Writing…", 551, 37, 20, 700, "#ab401b");
+      c.restore();
+    });
+  }
+  function desk(t) {
+    label("The manager reviews each report.", 55, 152, 52, 800);
+    label("Review queue", 57, 222, 29);
+    label("Rules mode", 565, 222, 22, 700, "#756b62");
+    let count = 0;
+    const times = [1.6, 2.95, 4, 5.05, 6.45];
+    messages.forEach((m, i) => {
+      const d = t - times[i],
+        a = ease(d * 2.7),
+        y = 247 + i * 81;
+      if (d >= 0 && i < 4) count++;
+      const travel = 1 - ease(t * 1.6);
+      c.save();
+      c.translate(a * 48 + 481 * travel, (106 + i * 112 - y) * travel);
+      c.globalAlpha = 1 - a * 0.45;
+      box(54, y, 648, 72, 16, d > -0.85 && d < 0 ? "#ffddc9" : sand);
+      label(units[i], 74, y + 45, 23, 800);
+      label(m, 121, y + 44, 22, 650, ink, 533);
+      if (d >= 0) label("✓", 664, y + 46, 27, 800, green);
+      c.restore();
+    });
+    box(786, 190, 438, 272, 26, ink);
+    label("Hot water", 816, 248, 37, 800, "white");
+    label(
+      count +
+        " report" +
+        (count === 1 ? "" : "s") +
+        "  ·  " +
+        count +
+        " unit" +
+        (count === 1 ? "" : "s"),
+      816,
+      299,
+      30,
+      650,
+      "white",
+    );
+    label(
+      count === 0
+        ? "First report"
+        : count < 4
+          ? "Suggested match"
+          : "Confirmed by manager",
+      816,
+      350,
+      24,
+      700,
+      "#ffb291",
+    );
+    action(
+      816,
+      376,
+      375,
+      count === 0
+        ? "Open incident"
+        : count < 4
+          ? "Link to Hot water"
+          : "Grouped",
+      count === 4,
+      t - times[Math.min(count, 3)],
+    );
+    box(786, 483, 438, 164, 26, "#e3e7ed");
+    label("Lift", 816, 535, 35, 800);
+    action(
+      816,
+      560,
+      375,
+      t < 6.45 ? "Open separate incident" : "1 report  ·  1 unit",
+      t >= 6.45,
+      t - 6.45,
+    );
+  }
+  function draft(t) {
+    label("The manager", 55, 261, 53, 800);
+    label("checks the", 55, 326, 53, 800);
+    label("German draft.", 55, 408, 83, "italic", "#d84718", 455);
+    label("Approval stays in HausPulse.", 57, 495, 27);
+    label("Nothing is sent.", 57, 535, 27);
+    c.save();
+    c.translate(545, 118 + 50 * (1 - ease(t * 2)));
+    box(0, 0, 680, 532, 26, "#e9e3da");
+    box(2, 2, 676, 528, 25, "white");
+    label("Prüfauftrag – Lindenhof", 40, 78, 41, 800);
+    box(40, 108, 595, 2, 0, sand);
+    [
+      "Fehlendes Warmwasser",
+      "Erste Meldung am 17.12.2026 um 10:00 Uhr",
+      "4 Meldungen aus 4 Wohnungen",
+      "",
+      "Die Ursache ist noch unklar.",
+      "Bitte prüfen Sie die gemeldete Störung.",
+    ].forEach((line, i) =>
+      label(line, 40, 164 + i * 43, 27, i ? 600 : 800, ink, 600),
+    );
+    action(
+      40,
+      434,
+      350,
+      t < 3.65 ? "Approve draft" : "Approved locally",
+      t >= 3.65,
+      t - 3.65,
+    );
+    c.restore();
+  }
+  function finish(t) {
+    const done = t >= 3.2;
+    label("After the repair", 55, 196, 57, 800);
+    label("Hot water is back.", 55, 284, 82, "italic", "#da4418", 610);
+    box(55, 347, 590, 140, 24, done ? mint : sand);
+    label("Hot water", 82, 405, 34, 800);
+    label("4 reports  ·  4 units", 82, 449, 25);
+    action(348, 387, 273, done ? "Resolved" : "Mark resolved", done, t - 3.2);
+    box(55, 507, 590, 90, 20, sand);
+    label("Lift", 82, 562, 30, 800);
+    label("1 report  ·  Still open", 351, 562, 25);
+    c.save();
+    c.translate(946, 384);
+    dot(0, 0, 247, "#ffe5d4");
+    c.clip();
+    box(98, -200, 24, 410, 12, ink);
+    box(-42, -170, 158, 24, 12, ink);
+    box(-48, -163, 24, 70, 12, ink);
+    for (let i = -3; i <= 3; i++)
+      for (let j = 0; j < 6; j++) {
+        const h = (j * 65 + t * 220 + i * 34 + 200) % 390;
+        box(-41 + i * (24 + h * 0.06), -75 + h, 10, 31, 5, "#29889f");
+      }
+    box(-128, -125, 184, 47, [46, 46, 0, 0], ink);
+    box(-139, -86, 206, 18, 9, orange);
+    c.restore();
+  }
+  function draw(time) {
+    box(0, 0, 1280, 720, 0, paper);
+    c.drawImage(logo, 52, 29, 44, 44);
+    label("HausPulse", 105, 64, 33, 800);
+    label("Lindenhof   /   Demo", 992, 61, 23, 750);
+    const start = time < 9 ? 0 : time < 17 ? 9 : time < 23 ? 17 : 23;
+    c.save();
+    const a = ease((time - start) * 2.5);
+    if (start !== 9) {
+      c.translate(0, 28 * (1 - a));
+      c.globalAlpha = 0.5 + 0.5 * a;
+    }
+    ({ 0: intake, 9: desk, 17: draft, 23: finish })[start](time - start);
+    c.restore();
+    box(0, 714, (1280 * time) / 30, 6, 0, orange);
+    return canvas.toDataURL();
+  }
+</script>

@@ -1,0 +1,12 @@
+<svg viewBox="0 0 500 235" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<g id="window"><rect width="17" height="28" fill="#32606b"/><path d="M8 0v28M0 10h17" stroke="#d4e5db" stroke-width="2"/><path d="M-3 29h23" stroke="white" stroke-width="3"/></g>
+<g id="floor"><use href="#window"/><use href="#window" x="34"/><use href="#window" x="68"/></g>
+<g id="block"><path fill="#285460" d="M-4 0l17-32h91l19 32"/><path fill="#597c7c" d="M102-21v-24H89v24"/><path fill="currentColor" d="M0 0h119v205H0z"/><path d="M0 4h119M0 131h119" stroke="#fff" opacity=".7" stroke-width="5"/><use href="#floor" x="17" y="17"/><use href="#floor" x="17" y="57"/><use href="#floor" x="17" y="97"/><use href="#window" x="17" y="148"/><use href="#window" x="85" y="148"/><path fill="#20505b" d="M46 190v-32a13 13 0 0 1 27 0v32"/></g>
+<g id="tree"><ellipse rx="23" ry="43" fill="#429789"/><path d="M0 68v-80M0 16l-14-14M0 9l10-13" stroke="#184353" stroke-width="3" fill="none"/></g>
+</defs>
+<circle cx="382" cy="68" r="52" fill="#ffce80"/>
+<path fill="#c0e0d9" d="M0 130h45V86h64v90h99v-64h113V95h44v42h98V77h37v160H0"/>
+<use href="#block" x="-30" y="90" color="#f0be8d"/><use href="#block" x="91" y="46" color="#faf3d9"/><use href="#block" x="212" y="65" color="#77bcb0"/><use href="#block" x="333" y="109" color="#f8d7a3"/>
+<use href="#tree" x="77" y="169"/><use href="#tree" x="336" y="170"/><use href="#tree" x="471" y="160"/>
+<path d="M0 232h500" stroke="#184353" stroke-width="6"/></svg>
